@@ -1,3 +1,15 @@
+# 1.0.30
+
+<!-- highlights
+- New Simple Recording mode for instant MP4 videos
+- Unified three-mode toolbar switcher
+-->
+
+- Added Simple Recording alongside Studio Recording: record your screen with system audio straight to a ready-to-share MP4 file without creating a project.
+- Replaced the separate mode toggle with a unified three-mode switcher (Screenshot, Simple Recording, Studio Recording) on the capture toolbar.
+- Finished simple recordings appear in a quick-action card where you can copy, save, preview inline with playback scrubbing, reveal in File Explorer, move to the Recycle Bin, or open in the editor whenever you want to refine the clip.
+- Added an independent Simple Recordings section in Settings > Recording to choose an automatic cleanup period or clear saved simple recordings manually.
+
 # 1.0.29
 
 <!-- highlights
