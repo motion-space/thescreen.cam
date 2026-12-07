@@ -1,3 +1,12 @@
+# 1.0.31
+
+<!-- highlights
+- Better recording failure diagnostics
+-->
+
+- Recording startup failures now keep the underlying Windows capture error code instead of a generic device error, making GPU and capture-setup issues easier to identify.
+- Video encoding failures now record the failing Media Foundation write step along with the selected encoder details and recording dimensions (sent only if you allow usage data), so encoding issues can be diagnosed faster.
+
 # 1.0.30
 
 <!-- highlights
