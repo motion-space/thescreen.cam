@@ -1,3 +1,14 @@
+# 1.1.3
+
+<!-- highlights
+- Clean exit on Windows shutdown and Store updates
+- Opt-in crash, hang, and usage diagnostics restored
+-->
+
+- Fixed ScreenCam staying open or triggering Windows hang reports when quitting from the system tray while secondary windows are open, or when Windows shuts down, logs off, or applies a Microsoft Store update.
+- Fixed a background backdrop thread termination crash on exit.
+- Restored opt-in anonymous usage analytics and unclean-exit / UI-hang diagnostics (only active when you allow anonymous usage data in Settings or onboarding).
+
 # 1.0.31
 
 <!-- highlights
