@@ -1,3 +1,64 @@
+# 1.5.1
+
+- Wechsle in der Symbolleiste zwischen einfacher Aufnahme und Studio-Aufnahme. Einfache Aufnahmen enthalten den Mauszeiger, lassen sich sofort kopieren, sichern oder bearbeiten und haben eine eigene Einstellung für das automatische Aufräumen.
+- Kurze Schnitte aus langen Aufnahmen werden deutlich schneller exportiert.
+- Behoben: iPhone Duo-Modelle änderten bei Nicht-Duo-Videos zwischen Posen-Clips ihre Pose.
+- Behoben: ScreenCam Helper öffnete sein Fenster, wenn eine iPhone Duo-Aufnahme startete.
+
+# 1.5.0
+
+- Lade 3D-Modelle für iPhone 17, iPhone Air und iPhone 18 Pro herunter und passe Gerätefarben, animierte Posen-Vorgaben und Perspektive an.
+- Wechsle beim Vorbereiten einer iPhone-Aufnahme zwischen 2D- und 3D-Vorschau mit Echtzeit-Geräteausrichtung.
+- 3D-Modelle mit weichen Studiolicht-Vorgaben beleuchten, visuell anpassen und je Clip mit einstellbaren Schlagschatten gestalten.
+- Modelldrehung als Zahlenwert eingeben und mit einem Klick zurücksetzen.
+- Übergangsdauer automatischer iPhone-Duo-Haltungsclips mit durchgängigen Federkurven anpassen.
+- Mit dem kostenlosen ScreenCam Helper lässt sich der tatsächliche Scharnierwinkel des iPhone Duo stabiler und synchron zum Video aufzeichnen. Ohne den Helper starten Duo-Aufnahmen im manuellen Modus und bieten eine Einrichtungsanleitung.
+- 3D-Modelle für MacBook Pro 14/16, MacBook Air 13/15, Studio Display und Pro Display XDR nach Serie durchsuchen, Gerätefarben wählen und Öffnungs- oder Neigungswinkel global oder je Posenclip einstellen.
+- Für Übergänge zwischen Geräteposen stehen Feder-, Bézier- und lineare Kurven zur Auswahl.
+- Fokus und Blende für 3D-Geräte global oder je Posenclip einstellen; der Fokus wechselt fließend zwischen Posen.
+- Beim Aufklappen des iPhone Duo bleibt die untere Hälfte stabil; das nächste Bild des Innendisplays wird vorab angezeigt.
+- Haltungsclips bleiben beim Einfügen von Medien zeitlich ausgerichtet; importierte Haltungsbearbeitungen bleiben erhalten.
+- Pausen zwischen benachbarten Musikclips und unbeabsichtigte Musikschnitte beim Bearbeiten von Aufnahmen behoben.
+- Die Voraussetzungen für das iPhone-Duo-Modell werden klarer angezeigt; der Downloadhinweis verschwindet, sobald das Modell bereit ist.
+- Rote Einzelbilder beim Drehen eines 3D-Geräts um mehr als 180° während eines Posenübergangs behoben.
+- Veraltete Vorschaubilder nach einem Sprung auf der Zeitleiste bei ausgeschalteter Superauflösung behoben.
+- Störgeräusche bei iPhone-Aufnahmen mit einem USB- oder Funkmikrofon am Mac behoben.
+- Per Kabel angeschlossene iPhone Duo werden auch erkannt, wenn sie noch nie mit Xcode verbunden waren.
+- 3D-iPhone-Modelle bleiben in der Aufnahmevorschau vollständig sichtbar; die Größe des iPhone Duo bleibt beim Auf- und Zuklappen konstant.
+- Die Einstellung für die Perspektivstärke ist beim Bearbeiten von iPhone-Duo-Aufnahmen wieder verfügbar.
+- Cursor und Klickeffekte bleiben am Bildschirm des 3D-Geräts ausgerichtet.
+- Kleinere Download- und Installationsgröße der App.
+- Flüssigere Vorschau von Zoomanimationen mit 3D-Gerätemodellen.
+
+# 1.4.2
+
+- Lade 3D-Modelle für iPhone 17, iPhone Air und iPhone 18 Pro herunter und passe Gerätefarben, animierte Posen-Vorgaben und Perspektive an.
+- Wechsle beim Vorbereiten einer iPhone-Aufnahme zwischen 2D- und 3D-Vorschau mit Echtzeit-Geräteausrichtung.
+- 3D-Modelle mit weichen Studiolicht-Vorgaben beleuchten, visuell anpassen und je Clip mit einstellbaren Schlagschatten gestalten.
+- Modelldrehung als Zahlenwert eingeben und mit einem Klick zurücksetzen.
+- Übergangsdauer automatischer iPhone-Duo-Haltungsclips mit durchgängigen Federkurven anpassen.
+- Mit dem kostenlosen ScreenCam Helper lässt sich der tatsächliche Scharnierwinkel des iPhone Duo stabiler und synchron zum Video aufzeichnen. Ohne den Helper starten Duo-Aufnahmen im manuellen Modus und bieten eine Einrichtungsanleitung.
+- 3D-Modelle für MacBook Pro 14/16, MacBook Air 13/15, Studio Display und Pro Display XDR nach Serie durchsuchen, Gerätefarben wählen und Öffnungs- oder Neigungswinkel global oder je Posenclip einstellen.
+- Für Übergänge zwischen Geräteposen stehen Feder-, Bézier- und lineare Kurven zur Auswahl.
+- Fokus und Blende für 3D-Geräte global oder je Posenclip einstellen; der Fokus wechselt fließend zwischen Posen.
+- Beim Aufklappen des iPhone Duo bleibt die untere Hälfte stabil; das nächste Bild des Innendisplays wird vorab angezeigt.
+- Haltungsclips bleiben beim Einfügen von Medien zeitlich ausgerichtet; importierte Haltungsbearbeitungen bleiben erhalten.
+- Pausen zwischen benachbarten Musikclips und unbeabsichtigte Musikschnitte beim Bearbeiten von Aufnahmen behoben.
+- Die Voraussetzungen für das iPhone-Duo-Modell werden klarer angezeigt; der Downloadhinweis verschwindet, sobald das Modell bereit ist.
+- Rote Einzelbilder beim Drehen eines 3D-Geräts um mehr als 180° während eines Posenübergangs behoben.
+- Veraltete Vorschaubilder nach einem Sprung auf der Zeitleiste bei ausgeschalteter Superauflösung behoben.
+- Störgeräusche bei iPhone-Aufnahmen mit einem USB- oder Funkmikrofon am Mac behoben.
+- Per Kabel angeschlossene iPhone Duo werden auch erkannt, wenn sie noch nie mit Xcode verbunden waren.
+- 3D-iPhone-Modelle bleiben in der Aufnahmevorschau vollständig sichtbar; die Größe des iPhone Duo bleibt beim Auf- und Zuklappen konstant.
+- Die Einstellung für die Perspektivstärke ist beim Bearbeiten von iPhone-Duo-Aufnahmen wieder verfügbar.
+- Cursor und Klickeffekte bleiben am Bildschirm des 3D-Geräts ausgerichtet.
+- Kleinere Download- und Installationsgröße der App.
+- Flüssigere Vorschau von Zoomanimationen mit 3D-Gerätemodellen.
+
+# 1.4.1
+
+- Probleme bei der Aufnahme mit iPhone Duo wurden behoben.
+
 # 1.4.0
 
 - Nimm iPhone Duo mit herunterladbaren Metallmodellen in Weiß und Schwarz auf.

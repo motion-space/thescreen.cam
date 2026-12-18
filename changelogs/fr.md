@@ -1,3 +1,64 @@
+# 1.5.1
+
+- Passez de l’enregistrement simple à l’enregistrement Studio dans la barre d’outils. Les enregistrements simples incluent le curseur et peuvent être copiés, enregistrés ou modifiés immédiatement, avec leur propre réglage de nettoyage automatique.
+- L’export d’un court montage tiré d’un long enregistrement est beaucoup plus rapide.
+- Correction du changement de pose des modèles iPhone Duo entre les clips de pose sur les vidéos non Duo.
+- Correction de l’ouverture de la fenêtre de ScreenCam Helper au démarrage d’un enregistrement iPhone Duo.
+
+# 1.5.0
+
+- Téléchargez les modèles 3D iPhone 17, iPhone Air et iPhone 18 Pro et réglez leurs couleurs, animations de pose prédéfinies et perspective.
+- Passez de l’aperçu 2D à l’aperçu 3D avec l’orientation de l’appareil en temps réel pendant la préparation d’un enregistrement iPhone.
+- Éclairez les modèles 3D avec des préréglages de studio doux, des commandes visuelles, un éclairage par clip et des ombres portées réglables.
+- Saisissez la rotation du modèle avec des valeurs numériques et réinitialisez-la en un clic.
+- Réglez la durée des transitions des clips de posture automatique de l’iPhone Duo avec des courbes de ressort continues.
+- Enregistrez l’angle réel de la charnière de l’iPhone Duo avec l’assistant gratuit ScreenCam Helper, grâce à un suivi plus stable et synchronisé avec la vidéo. Sans l’assistant, les enregistrements du Duo démarrent en mode manuel et proposent un guide de configuration.
+- Parcourez par gamme les modèles 3D MacBook Pro 14/16, MacBook Air 13/15, Studio Display et Pro Display XDR, choisissez leur couleur et réglez leur angle d’ouverture ou d’inclinaison globalement ou par clip de pose.
+- Choisissez une courbe de ressort, de Bézier ou linéaire pour les transitions entre les poses de l’appareil.
+- Réglez la mise au point et l’ouverture des appareils 3D globalement ou par clip de pose, avec des transitions de mise au point fluides.
+- Correction de l’ouverture de l’iPhone Duo : la base reste stable et la prochaine image de l’écran intérieur s’affiche à l’avance.
+- Les clips de posture restent alignés lors de l’insertion de médias, et les réglages de posture importés sont conservés.
+- Correction des pauses entre les clips de musique adjacents et des découpes involontaires de musique lors du montage des enregistrements.
+- Les conditions de disponibilité du modèle iPhone Duo sont précisées et l’invite de téléchargement disparaît dès qu’il est prêt.
+- Correction des images rouges lorsqu’un appareil 3D pivote de plus de 180° pendant une transition de pose.
+- Correction de l’ancienne image qui restait affichée après un saut dans la timeline lorsque la super-résolution était désactivée.
+- Correction des parasites lors d’un enregistrement iPhone avec un microphone USB ou sans fil sur le Mac.
+- Correction de la détection par câble d’un iPhone Duo jamais connecté à Xcode.
+- Les modèles 3D d’iPhone restent entièrement visibles dans l’aperçu d’enregistrement et l’iPhone Duo garde une taille stable quand il se plie ou se déplie.
+- Le réglage de l’intensité de la perspective est de nouveau disponible au montage des enregistrements iPhone Duo.
+- Le curseur et les effets de clic restent alignés sur les écrans des appareils 3D.
+- Taille de téléchargement et d’installation de l’app réduite.
+- Aperçu plus fluide des animations de zoom avec les modèles d’appareils 3D.
+
+# 1.4.2
+
+- Téléchargez les modèles 3D iPhone 17, iPhone Air et iPhone 18 Pro et réglez leurs couleurs, animations de pose prédéfinies et perspective.
+- Passez de l’aperçu 2D à l’aperçu 3D avec l’orientation de l’appareil en temps réel pendant la préparation d’un enregistrement iPhone.
+- Éclairez les modèles 3D avec des préréglages de studio doux, des commandes visuelles, un éclairage par clip et des ombres portées réglables.
+- Saisissez la rotation du modèle avec des valeurs numériques et réinitialisez-la en un clic.
+- Réglez la durée des transitions des clips de posture automatique de l’iPhone Duo avec des courbes de ressort continues.
+- Enregistrez l’angle réel de la charnière de l’iPhone Duo avec l’assistant gratuit ScreenCam Helper, grâce à un suivi plus stable et synchronisé avec la vidéo. Sans l’assistant, les enregistrements du Duo démarrent en mode manuel et proposent un guide de configuration.
+- Parcourez par gamme les modèles 3D MacBook Pro 14/16, MacBook Air 13/15, Studio Display et Pro Display XDR, choisissez leur couleur et réglez leur angle d’ouverture ou d’inclinaison globalement ou par clip de pose.
+- Choisissez une courbe de ressort, de Bézier ou linéaire pour les transitions entre les poses de l’appareil.
+- Réglez la mise au point et l’ouverture des appareils 3D globalement ou par clip de pose, avec des transitions de mise au point fluides.
+- Correction de l’ouverture de l’iPhone Duo : la base reste stable et la prochaine image de l’écran intérieur s’affiche à l’avance.
+- Les clips de posture restent alignés lors de l’insertion de médias, et les réglages de posture importés sont conservés.
+- Correction des pauses entre les clips de musique adjacents et des découpes involontaires de musique lors du montage des enregistrements.
+- Les conditions de disponibilité du modèle iPhone Duo sont précisées et l’invite de téléchargement disparaît dès qu’il est prêt.
+- Correction des images rouges lorsqu’un appareil 3D pivote de plus de 180° pendant une transition de pose.
+- Correction de l’ancienne image qui restait affichée après un saut dans la timeline lorsque la super-résolution était désactivée.
+- Correction des parasites lors d’un enregistrement iPhone avec un microphone USB ou sans fil sur le Mac.
+- Correction de la détection par câble d’un iPhone Duo jamais connecté à Xcode.
+- Les modèles 3D d’iPhone restent entièrement visibles dans l’aperçu d’enregistrement et l’iPhone Duo garde une taille stable quand il se plie ou se déplie.
+- Le réglage de l’intensité de la perspective est de nouveau disponible au montage des enregistrements iPhone Duo.
+- Le curseur et les effets de clic restent alignés sur les écrans des appareils 3D.
+- Taille de téléchargement et d’installation de l’app réduite.
+- Aperçu plus fluide des animations de zoom avec les modèles d’appareils 3D.
+
+# 1.4.1
+
+- Correction de problèmes liés à l’enregistrement avec iPhone Duo.
+
 # 1.4.0
 
 - Enregistrez iPhone Duo avec des modèles métalliques blancs et noirs à télécharger.

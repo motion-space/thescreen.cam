@@ -1,3 +1,64 @@
+# 1.5.1
+
+- Passa dalla registrazione semplice alla registrazione Studio nella barra degli strumenti. Le registrazioni semplici includono il cursore e si possono copiare, salvare o modificare subito, con una propria impostazione di pulizia automatica.
+- L’esportazione di un breve montaggio da una registrazione lunga è molto più veloce.
+- Risolto il cambio di posa dei modelli iPhone Duo tra le clip di posa nei video non Duo.
+- Risolta l’apertura della finestra di ScreenCam Helper all’avvio di una registrazione iPhone Duo.
+
+# 1.5.0
+
+- Scarica i modelli 3D di iPhone 17, iPhone Air e iPhone 18 Pro e regola colori, animazioni delle pose preimpostate e prospettiva.
+- Passa dall’anteprima 2D a quella 3D con l’orientamento del dispositivo in tempo reale durante la preparazione di una registrazione iPhone.
+- Illumina i modelli 3D con preset da studio morbidi, controlli visivi, illuminazione per clip e ombre proiettate regolabili.
+- Imposta la rotazione del modello con valori numerici e reimpostala con un clic.
+- Regola la durata delle transizioni dei clip di postura automatica di iPhone Duo con curve a molla continue.
+- Registra l’angolo reale della cerniera di iPhone Duo con ScreenCam Helper, gratuito, con un rilevamento più stabile e sincronizzato con il video. Senza l’assistente, le registrazioni di Duo partono in modalità manuale e offrono una guida alla configurazione.
+- Esplora per serie i modelli 3D di MacBook Pro 14/16, MacBook Air 13/15, Studio Display e Pro Display XDR, scegli i colori e regola l’apertura o l’inclinazione a livello globale o per clip di posa.
+- Scegli curve a molla, Bézier o lineari per le transizioni tra le pose del dispositivo.
+- Regola la messa a fuoco e l’apertura dei dispositivi 3D a livello globale o per clip di posa, con transizioni di messa a fuoco fluide.
+- Corretta l’apertura di iPhone Duo: la base rimane stabile e il fotogramma successivo dello schermo interno viene mostrato in anticipo.
+- I clip di postura restano allineati quando inserisci contenuti e le modifiche di postura importate vengono conservate.
+- Corrette le pause tra clip musicali adiacenti e i tagli involontari della musica durante il montaggio delle registrazioni.
+- È più chiaro quando il modello di iPhone Duo è disponibile e l’avviso di download scompare quando il modello è pronto.
+- Corretti i fotogrammi rossi quando un dispositivo 3D ruota oltre 180° durante una transizione di posa.
+- Corretta l’anteprima che mostrava un fotogramma precedente dopo uno spostamento nella timeline con la super risoluzione disattivata.
+- Corretti i rumori nelle registrazioni di iPhone effettuate con un microfono USB o wireless sul Mac.
+- Corretto il rilevamento via cavo di iPhone Duo mai collegati prima a Xcode.
+- I modelli 3D di iPhone restano visibili per intero nell’anteprima di registrazione e iPhone Duo mantiene dimensioni stabili durante l’apertura o la chiusura.
+- Ripristinato il controllo dell’intensità della prospettiva durante il montaggio delle registrazioni di iPhone Duo.
+- Il cursore e gli effetti di clic rimangono allineati allo schermo dei dispositivi 3D.
+- Dimensioni di download e installazione dell’app ridotte.
+- Anteprima più fluida delle animazioni di zoom con i modelli di dispositivi 3D.
+
+# 1.4.2
+
+- Scarica i modelli 3D di iPhone 17, iPhone Air e iPhone 18 Pro e regola colori, animazioni delle pose preimpostate e prospettiva.
+- Passa dall’anteprima 2D a quella 3D con l’orientamento del dispositivo in tempo reale durante la preparazione di una registrazione iPhone.
+- Illumina i modelli 3D con preset da studio morbidi, controlli visivi, illuminazione per clip e ombre proiettate regolabili.
+- Imposta la rotazione del modello con valori numerici e reimpostala con un clic.
+- Regola la durata delle transizioni dei clip di postura automatica di iPhone Duo con curve a molla continue.
+- Registra l’angolo reale della cerniera di iPhone Duo con ScreenCam Helper, gratuito, con un rilevamento più stabile e sincronizzato con il video. Senza l’assistente, le registrazioni di Duo partono in modalità manuale e offrono una guida alla configurazione.
+- Esplora per serie i modelli 3D di MacBook Pro 14/16, MacBook Air 13/15, Studio Display e Pro Display XDR, scegli i colori e regola l’apertura o l’inclinazione a livello globale o per clip di posa.
+- Scegli curve a molla, Bézier o lineari per le transizioni tra le pose del dispositivo.
+- Regola la messa a fuoco e l’apertura dei dispositivi 3D a livello globale o per clip di posa, con transizioni di messa a fuoco fluide.
+- Corretta l’apertura di iPhone Duo: la base rimane stabile e il fotogramma successivo dello schermo interno viene mostrato in anticipo.
+- I clip di postura restano allineati quando inserisci contenuti e le modifiche di postura importate vengono conservate.
+- Corrette le pause tra clip musicali adiacenti e i tagli involontari della musica durante il montaggio delle registrazioni.
+- È più chiaro quando il modello di iPhone Duo è disponibile e l’avviso di download scompare quando il modello è pronto.
+- Corretti i fotogrammi rossi quando un dispositivo 3D ruota oltre 180° durante una transizione di posa.
+- Corretta l’anteprima che mostrava un fotogramma precedente dopo uno spostamento nella timeline con la super risoluzione disattivata.
+- Corretti i rumori nelle registrazioni di iPhone effettuate con un microfono USB o wireless sul Mac.
+- Corretto il rilevamento via cavo di iPhone Duo mai collegati prima a Xcode.
+- I modelli 3D di iPhone restano visibili per intero nell’anteprima di registrazione e iPhone Duo mantiene dimensioni stabili durante l’apertura o la chiusura.
+- Ripristinato il controllo dell’intensità della prospettiva durante il montaggio delle registrazioni di iPhone Duo.
+- Il cursore e gli effetti di clic rimangono allineati allo schermo dei dispositivi 3D.
+- Dimensioni di download e installazione dell’app ridotte.
+- Anteprima più fluida delle animazioni di zoom con i modelli di dispositivi 3D.
+
+# 1.4.1
+
+- Risolti problemi relativi alla registrazione con iPhone Duo.
+
 # 1.4.0
 
 - Registra iPhone Duo con modelli metallici bianchi e neri scaricabili.
