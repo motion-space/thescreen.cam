@@ -30,31 +30,6 @@
 - Reduced app download and installation size.
 - Smoother preview playback of zoom animations with 3D device models.
 
-# 1.4.2
-
-- Use downloadable 3D iPhone 17, iPhone Air and iPhone 18 Pro models with device colors, animated pose presets, and adjustable perspective.
-- Switch between 2D and 3D previews with live device attitude while preparing an iPhone recording.
-- Light 3D models with soft studio presets, visual controls, per-clip lighting, and adjustable cast shadows.
-- Set model rotation with numeric inputs and reset it with one click.
-- Adjust transition durations for automatic iPhone Duo posture clips with connected spring curves.
-- Record the real iPhone Duo hinge angle with the free ScreenCam Helper, with steadier tracking that stays in sync with the video. Without the helper, Duo recordings start in manual mode and offer a setup guide.
-- Browse 3D MacBook Pro 14/16, MacBook Air 13/15, Studio Display and Pro Display XDR models by series, choose device colors, and adjust opening or tilt angles globally or per pose clip.
-- Choose spring, Bézier, or linear transitions between device poses.
-- Set focus and aperture for 3D devices globally or per pose clip, with smooth focus transitions.
-- Fixed iPhone Duo opening motion to keep the base steady and show the upcoming inner-screen frame.
-- Keep posture clips aligned when inserting media and preserve imported posture edits.
-- Fixed pauses between adjacent background music clips and unintended music cuts when editing recordings.
-- Clarified when the iPhone Duo model is available and hid the download prompt once it’s ready.
-- Fixed red frames when a 3D device rotates past 180° during a pose transition.
-- Fixed stale preview frames after seeking with super resolution off.
-- Fixed noisy iPhone recordings when using a USB or wireless microphone on the Mac.
-- Fixed wired iPhone Duo detection when Xcode has never connected to the device.
-- Kept 3D iPhone models fully visible in recording previews and iPhone Duo at a steady scale when folding.
-- Restored the perspective strength control when editing iPhone Duo recordings.
-- Kept the cursor and click effects aligned with 3D device screens.
-- Reduced app download and installation size.
-- Smoother preview playback of zoom animations with 3D device models.
-
 # 1.4.1
 
 - Fixed issues with iPhone Duo recording.

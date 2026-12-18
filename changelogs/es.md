@@ -30,31 +30,6 @@
 - Menor tamaño de descarga e instalación de la app.
 - Vista previa más fluida de las animaciones de zoom con modelos de dispositivos 3D.
 
-# 1.4.2
-
-- Descarga modelos 3D de iPhone 17, iPhone Air y iPhone 18 Pro y ajusta los colores, las animaciones de pose predefinidas y la perspectiva.
-- Alterna entre vistas previas 2D y 3D con la orientación del dispositivo en tiempo real al preparar una grabación de iPhone.
-- Ilumina modelos 3D con ajustes de estudio suaves, controles visuales, iluminación por clip y sombras proyectadas ajustables.
-- Introduce la rotación del modelo con valores numéricos y restablécela con un clic.
-- Ajusta la duración de las transiciones de postura automática del iPhone Duo con curvas de resorte continuas.
-- Graba el ángulo real de la bisagra del iPhone Duo con ScreenCam Helper, gratis, con un seguimiento más estable y sincronizado con el vídeo. Sin el asistente, las grabaciones del Duo empiezan en modo manual y ofrecen una guía de configuración.
-- Explora por serie los modelos 3D de MacBook Pro 14/16, MacBook Air 13/15, Studio Display y Pro Display XDR, elige sus colores y ajusta la apertura o inclinación de forma global o por clip de pose.
-- Elige curvas de resorte, Bézier o lineales para las transiciones entre poses del dispositivo.
-- Ajusta el enfoque y la apertura de los dispositivos 3D de forma global o por clip de pose, con cambios de enfoque suaves.
-- Corregida la apertura del iPhone Duo para mantener estable la base y mostrar por adelantado la siguiente imagen de la pantalla interior.
-- Los clips de postura se mantienen alineados al insertar contenido y se conservan los ajustes de postura importados.
-- Corregidas las pausas entre clips de música consecutivos y los cortes involuntarios de música al editar grabaciones.
-- Se aclara cuándo está disponible el modelo de iPhone Duo y se oculta el aviso de descarga cuando está listo.
-- Se corrigieron los fotogramas rojos al girar un dispositivo 3D más de 180° durante una transición de pose.
-- Se corrigió la vista previa que mostraba el fotograma anterior al saltar en la línea de tiempo con la superresolución desactivada.
-- Se corrigió el ruido en grabaciones de iPhone al usar un micrófono USB o inalámbrico en el Mac.
-- Se corrigió la detección por cable de iPhone Duo que nunca se habían conectado a Xcode.
-- Los modelos 3D de iPhone se ven completos en la vista previa de grabación y el iPhone Duo conserva su tamaño al plegarse o desplegarse.
-- Se recuperó el control de intensidad de la perspectiva al editar grabaciones de iPhone Duo.
-- El cursor y los efectos de clic permanecen alineados con las pantallas de los dispositivos 3D.
-- Menor tamaño de descarga e instalación de la app.
-- Vista previa más fluida de las animaciones de zoom con modelos de dispositivos 3D.
-
 # 1.4.1
 
 - Se corrigieron problemas relacionados con la grabación con iPhone Duo.
