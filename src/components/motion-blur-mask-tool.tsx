@@ -236,8 +236,11 @@ export function MotionBlurMaskTool({ copy }: { copy: MotionBlurMaskToolCopy }) {
   useEffect(() => {
     if (!sourceImage || !activeTransform) return undefined;
 
-    const handlePointerMove = (event: PointerEvent) => {
-      const point = getImagePointFromClient(stageRef.current, display.scale, event.clientX, event.clientY);
+    let rafId = 0;
+    let pendingPoint: { clientX: number; clientY: number } | null = null;
+
+    const applyClientPoint = (clientX: number, clientY: number) => {
+      const point = getImagePointFromClient(stageRef.current, display.scale, clientX, clientY);
       if (!point) return;
 
       const nextRect = transformRect(
@@ -260,13 +263,38 @@ export function MotionBlurMaskTool({ copy }: { copy: MotionBlurMaskToolCopy }) {
       );
     };
 
-    const handlePointerEnd = () => setActiveTransform(null);
+    const handlePointerMove = (event: PointerEvent) => {
+      pendingPoint = { clientX: event.clientX, clientY: event.clientY };
+      if (!rafId) {
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          if (!pendingPoint) return;
+          const { clientX, clientY } = pendingPoint;
+          pendingPoint = null;
+          applyClientPoint(clientX, clientY);
+        });
+      }
+    };
+
+    const handlePointerEnd = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (pendingPoint) {
+        const { clientX, clientY } = pendingPoint;
+        pendingPoint = null;
+        applyClientPoint(clientX, clientY);
+      }
+      setActiveTransform(null);
+    };
 
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", handlePointerEnd, { once: true });
     window.addEventListener("pointercancel", handlePointerEnd, { once: true });
 
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerEnd);
       window.removeEventListener("pointercancel", handlePointerEnd);

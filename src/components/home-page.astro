@@ -89,20 +89,20 @@ const structuredData = {
         locale={locale}
         client:load
       />
-      <DeviceMockupsSection copy={t.home.deviceMockups} client:visible={{ rootMargin: "1200px" }} />
-      <PerformanceSection copy={t.home.performance} client:load />
-      <FeatureCardsSection copy={t.home.featureCards} client:load />
+      <DeviceMockupsSection copy={t.home.deviceMockups} client:idle />
+      <PerformanceSection copy={t.home.performance} client:idle />
+      <FeatureCardsSection copy={t.home.featureCards} client:idle />
       <StatementLink
         eyebrow={screenStudioAlternative.eyebrow}
         title={screenStudioAlternative.title}
         description={screenStudioAlternative.description}
         cta={screenStudioAlternative.cta}
         href={localizedPath(locale, "/screen-studio-alternative")}
-        client:load
+        client:idle
       />
-      <DocsBasicsSection copy={docsBasicsCopy} docsHref={localizedPath(locale, "/docs")} client:visible={{ rootMargin: "1200px" }} />
-      <FAQSection copy={t.home.faq} sectionIndex={7} client:load />
-      <Footer copy={t.footer} locale={locale} client:load />
+      <DocsBasicsSection copy={docsBasicsCopy} docsHref={localizedPath(locale, "/docs")} client:visible={{ rootMargin: "1600px" }} />
+      <FAQSection copy={t.home.faq} sectionIndex={7} client:visible={{ rootMargin: "1200px" }} />
+      <Footer copy={t.footer} locale={locale} client:visible={{ rootMargin: "1200px" }} />
     </main>
   </body>
 </html>

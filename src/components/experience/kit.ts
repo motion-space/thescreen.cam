@@ -224,8 +224,36 @@ export type Hit = {
   onUp?: () => void;
 };
 
-type StoredHit = Hit & { inv: DOMMatrix; frameInv?: DOMMatrix };
-const relativeHits = new WeakMap<StoredHit, { base: DOMMatrix; inv: DOMMatrix }>();
+type Mat2D = [number, number, number, number, number, number];
+type StoredHit = Hit & { inv: Mat2D; frameInv?: Mat2D };
+const IDENTITY_MAT: Mat2D = [1, 0, 0, 1, 0, 0];
+
+function invertDomMatrix(m: DOMMatrix): Mat2D {
+  const { a, b, c, d, e, f } = m;
+  const det = a * d - b * c;
+  if (!det) return IDENTITY_MAT;
+  const invDet = 1 / det;
+  const ia = d * invDet;
+  const ib = -b * invDet;
+  const ic = -c * invDet;
+  const id = a * invDet;
+  return [ia, ib, ic, id, -(ia * e + ic * f), -(ib * e + id * f)];
+}
+
+function multiplyMat(m1: Mat2D, m2: DOMMatrix): Mat2D {
+  const [a1, b1, c1, d1, e1, f1] = m1;
+  const { a: a2, b: b2, c: c2, d: d2, e: e2, f: f2 } = m2;
+  return [
+    a1 * a2 + c1 * b2,
+    b1 * a2 + d1 * b2,
+    a1 * c2 + c1 * d2,
+    b1 * a2 + d1 * d2,
+    a1 * e2 + c1 * f2 + e1,
+    b1 * e2 + d1 * f2 + f1,
+  ];
+}
+
+const relativeHits = new WeakMap<StoredHit, { base: DOMMatrix; inv: Mat2D }>();
 
 /**
  * Hits are registered while drawing; each one remembers the inverse of the
@@ -235,31 +263,70 @@ const relativeHits = new WeakMap<StoredHit, { base: DOMMatrix; inv: DOMMatrix }>
 export class HitRegistry {
   hits: StoredHit[] = [];
   ctx: CanvasRenderingContext2D | null = null;
+  private pool: StoredHit[] = [];
+  private poolIndex = 0;
+
+  private alloc(source: Hit, inv: Mat2D, frameInv?: Mat2D): StoredHit {
+    let slot = this.pool[this.poolIndex];
+    if (!slot) {
+      slot = {
+        id: source.id,
+        x: source.x,
+        y: source.y,
+        w: source.w,
+        h: source.h,
+        cursor: source.cursor,
+        onDown: source.onDown,
+        onDrag: source.onDrag,
+        onUp: source.onUp,
+        inv,
+        frameInv,
+      };
+      this.pool[this.poolIndex] = slot;
+    } else {
+      slot.id = source.id;
+      slot.x = source.x;
+      slot.y = source.y;
+      slot.w = source.w;
+      slot.h = source.h;
+      slot.cursor = source.cursor;
+      slot.onDown = source.onDown;
+      slot.onDrag = source.onDrag;
+      slot.onUp = source.onUp;
+      slot.inv = inv;
+      slot.frameInv = frameInv;
+    }
+    this.poolIndex += 1;
+    return slot;
+  }
+
   clear() {
-    this.hits = [];
+    this.hits.length = 0;
+    this.poolIndex = 0;
   }
   appendLayer(layer: HitRegistry, sourceBase: DOMMatrix) {
-    const destination = this.ctx?.getTransform() ?? new DOMMatrix();
-    const frameInv = destination.inverse();
-    for (const hit of layer.hits) {
+    if (!layer.hits.length) return;
+    const frameInv = this.ctx ? invertDomMatrix(this.ctx.getTransform()) : IDENTITY_MAT;
+    for (let i = 0; i < layer.hits.length; i += 1) {
+      const hit = layer.hits[i];
       let relative = relativeHits.get(hit);
       if (!relative || relative.base !== sourceBase) {
-        relative = { base: sourceBase, inv: hit.inv.multiply(sourceBase) };
+        relative = { base: sourceBase, inv: multiplyMat(hit.inv, sourceBase) };
         relativeHits.set(hit, relative);
       }
-      this.hits.push({ ...hit, inv: relative.inv, frameInv });
+      this.hits.push(this.alloc(hit, relative.inv, frameInv));
     }
   }
   add(hit: Hit) {
-    const m = this.ctx ? this.ctx.getTransform() : new DOMMatrix();
-    this.hits.push({ ...hit, inv: m.inverse() });
+    const inv = this.ctx ? invertDomMatrix(this.ctx.getTransform()) : IDENTITY_MAT;
+    this.hits.push(this.alloc(hit, inv, undefined));
   }
   local(hit: StoredHit, p: Point): Point {
     const f = hit.frameInv;
-    const x = f ? f.a*p.x+f.c*p.y+f.e : p.x;
-    const y = f ? f.b*p.x+f.d*p.y+f.f : p.y;
+    const x = f ? f[0] * p.x + f[2] * p.y + f[4] : p.x;
+    const y = f ? f[1] * p.x + f[3] * p.y + f[5] : p.y;
     const m = hit.inv;
-    return { x: m.a*x+m.c*y+m.e, y: m.b*x+m.d*y+m.f };
+    return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
   }
   find(p: Point) {
     for (let i = this.hits.length - 1; i >= 0; i -= 1) {

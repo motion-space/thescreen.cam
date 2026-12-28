@@ -22,18 +22,20 @@ export class EditorLayer {
   timelineLabels: { canvas: HTMLCanvasElement; key: string; x: number; y: number; w: number; h: number } | null = null;
   private timelineHits: Hit[] = [];
   private base = new DOMMatrix();
+  private shellHits = new HitRegistry();
   private sectionHits = { header: new HitRegistry(), transport: new HitRegistry(), ruler: new HitRegistry() };
 
   gpuLayer: { canvas: HTMLCanvasElement; key: string; x: number; y: number; w: number; h: number } | null = null;
-  draw(ui: UI, state: EditorState, handlers: EditorHandlers, pixelsPerUnit: number, gpu = false, prepareOnly = false) {
+  draw(ui: UI, state: EditorState, handlers: EditorHandlers, pixelsPerUnit: number, gpu = false, prepareStage?: "all" | "shell" | "timeline" | "extras") {
+    const prepareOnly = !!prepareStage;
     this.gpuLayer = null;
     const inspector = (u: UI, s: EditorState, h: EditorHandlers) => this.inspector.draw(u, s, h, pixelsPerUnit, gpu && state.chrome === 1);
     this.inspector.gpuLayer = null;
     const pad = 120;
     const scale = Math.max(1, Math.ceil(pixelsPerUnit * 2) / 2, this.scale);
     const staticHover = ui.hover && /^(hdr-|tp-|tl-layout$|clip-(rec$|key-|sys$|mic$))/.test(ui.hover) ? ui.hover : null;
-    const key = [scale, ui.t.dark, ui.t.accent, staticHover, state.mediaLibraryOpen, state.timelineScale, !!handlers.scrollControlled].join(":");
-    if (key !== this.key) {
+    const key = [scale, ui.t.dark, ui.t.accent, staticHover, state.mediaLibraryOpen, state.timelineScale].join(":");
+    if ((!prepareStage || prepareStage === "all" || prepareStage === "shell") && key !== this.key) {
       const started = performance.now();
       const ctx = this.canvas.getContext("2d")!;
       if (scale !== this.scale) {
@@ -46,19 +48,21 @@ export class EditorLayer {
       ctx.setTransform(scale, 0, 0, scale, pad * scale, pad * scale);
       this.base = ctx.getTransform();
       this.hits.clear(); this.hits.ctx = ctx;
-      const chrome=state.chrome, offset=state.timelineOffset;
-      try { state.chrome=1; state.timelineOffset=0; drawEditor({ ...ui, ctx, hits: this.hits }, state, handlers, true); }
-      finally { state.chrome=chrome; state.timelineOffset=offset; }
+      const chrome=state.chrome, offset=state.timelineOffset, controlled=handlers.scrollControlled;
+      try { state.chrome=1; state.timelineOffset=0; handlers.scrollControlled=true; drawEditor({ ...ui, ctx, hits: this.hits }, state, handlers, true); }
+      finally { state.chrome=chrome; state.timelineOffset=offset; handlers.scrollControlled=controlled; }
       this.sectionHits.header.hits=this.hits.hits.filter(hit=>hit.id.startsWith("hdr-"));
       this.sectionHits.transport.hits=this.hits.hits.filter(hit=>hit.id.startsWith("tp-"));
       this.sectionHits.ruler.hits=this.hits.hits.filter(hit=>hit.id==="tl-layout");
+      this.shellHits.hits=this.hits.hits.filter(hit=>!hit.id.startsWith("clip-"));
       this.key = key;
       recordRenderCost("editor-cache", started, { scale, width: this.canvas.width, height: this.canvas.height });
     }
+    if (prepareStage === "shell") return;
     // Two cached viewport tiles cover the complete 100–200% timeline.
     // Panning changes only the source crop, never the shell raster/cache key.
     const span = EW, height = EH - TIMELINE_Y;
-    if (this.timelineKey !== key) {
+    if ((!prepareStage || prepareStage === "all" || prepareStage === "timeline") && this.timelineKey !== key) {
       this.timeline.width = Math.ceil(span * 2 * scale);
       this.timeline.height = Math.ceil(height * scale);
       const ctx = this.timeline.getContext("2d")!, hits = new HitRegistry();
@@ -80,9 +84,13 @@ export class EditorLayer {
       this.timelineKey = key;
     }
     const paintEffects = (u: UI, s: EditorState, h: EditorHandlers) => {
+      if (s.chrome < 1) {
+        drawTimelineEffects(u, s, h);
+        return;
+      }
       const y = TIMELINE_Y + RULER_H, height = EH - y;
       const hover = u.hover?.startsWith("clip-") ? u.hover : null;
-      const key = JSON.stringify([scale, u.t.dark, u.t.accent, u.t.window, s.chrome, s.selection,
+      const key = JSON.stringify([scale, u.t.dark, u.t.accent, u.t.window, s.selection,
         s.timelineScale, s.timelineOffset, s.zoomClips, s.captionText,
         s.camera.show, s.camera.remove, s.camera.cuts, s.camera.split, hover]);
       if (key !== this.effectsKey || this.effectsMoving) {
@@ -99,8 +107,10 @@ export class EditorLayer {
         drawTimelineEffects({ ...u, ctx, hits: this.effectsHits, anim: this.effectsAnim }, s, h);
         this.effectsMoving = this.effectsAnim.busy(); this.effectsKey = key;
       }
-      u.ctx.drawImage(this.effects, 0, y, EW, height);
-      u.hits.appendLayer(this.effectsHits, this.effectsBase);
+      if (!prepareOnly) {
+        u.ctx.drawImage(this.effects, 0, y, EW, height);
+        u.hits.appendLayer(this.effectsHits, this.effectsBase);
+      }
     };
     const paintTimeline = (rulerOnly = false) => {
       const h = rulerOnly ? RULER_H : height;
@@ -125,7 +135,12 @@ export class EditorLayer {
     }
     const m = ui.ctx.getTransform();
     this.timelineLabels = { canvas: this.labels, key: labelsKey, x: m.e, y: m.f + TIMELINE_Y*m.d, w: TL_X0*m.a, h: height*m.d };
-    if (prepareOnly) return;
+    if (prepareStage === "timeline") return;
+    if (prepareOnly) {
+      paintEffects(ui, state, handlers);
+      inspector(ui, state, handlers);
+      return;
+    }
     if (state.chrome < 1) {
       const crop=(x:number,y:number,w:number,h:number)=>ui.ctx.drawImage(this.canvas,(x+pad)*scale,(y+pad)*scale,w*scale,h*scale,x,y,w,h);
       drawEditor(ui,state,handlers,true,inspector,name=>{
@@ -141,17 +156,37 @@ export class EditorLayer {
       const m = ui.ctx.getTransform();
       this.gpuLayer = { canvas: this.canvas, key, x: m.e - pad*m.a, y: m.f - pad*m.d, w: this.canvas.width/scale*m.a, h: this.canvas.height/scale*m.d };
     } else ui.ctx.drawImage(this.canvas, -pad, -pad, this.canvas.width / scale, this.canvas.height / scale);
-    const shellHits = new HitRegistry(); shellHits.hits = this.hits.hits.filter(hit => !hit.id.startsWith("clip-"));
-    ui.hits.appendLayer(shellHits, this.base);
-    paintTimeline();
-    drawEditorDynamic({ ...ui, timelineLabelsHidden: gpu }, state, handlers, inspector, paintEffects);
+    ui.hits.appendLayer(this.shellHits, this.base);
+    // Skip compositing offscreen timeline/inspector regions when zoomed tightly into the preview.
+    const guardPx = 192;
+    const viewTop = -guardPx, viewBottom = ui.ctx.canvas.height + guardPx;
+    const viewRight = ui.ctx.canvas.width + guardPx;
+    const timelineScreenTop = m.f + TIMELINE_Y * m.d;
+    const transportScreenTop = m.f + TRANSPORT_Y * m.d;
+    const inspectorScreenLeft = m.e + 1100 * m.a;
+    if (timelineScreenTop < viewBottom) {
+      paintTimeline();
+    }
+    if (transportScreenTop < viewBottom || (inspectorScreenLeft < viewRight && m.f + 560 * m.d > viewTop) || state.bgMenuOpen) {
+      const visibleInspector = (inspectorScreenLeft < viewRight || state.bgMenuOpen) ? inspector : () => {};
+      const visibleEffects = timelineScreenTop < viewBottom ? paintEffects : () => {};
+      drawEditorDynamic({ ...ui, timelineLabelsHidden: gpu || timelineScreenTop >= viewBottom }, state, handlers, visibleInspector, visibleEffects);
+    }
+  }
+
+  prepareStage(stage: "all" | "shell" | "timeline" | "extras", ui: UI, state: EditorState, handlers: EditorHandlers, pixelsPerUnit: number) {
+    const chrome = state.chrome;
+    try { state.chrome = 1; this.draw(ui, state, handlers, pixelsPerUnit, true, stage); }
+    finally { state.chrome = chrome; }
+    return {
+      editor: { canvas: this.canvas, key: this.key },
+      inspector: this.inspector.gpuLayer ? { canvas: this.inspector.gpuLayer.canvas, key: this.inspector.gpuLayer.key } : null,
+      labels: this.timelineLabels ? { canvas: this.timelineLabels.canvas, key: this.timelineLabels.key } : null,
+    };
   }
 
   prepare(ui: UI, state: EditorState, handlers: EditorHandlers, pixelsPerUnit: number) {
-    const chrome = state.chrome;
-    try { state.chrome = 1; this.draw(ui, state, handlers, pixelsPerUnit, true, true); }
-    finally { state.chrome = chrome; }
-    return { canvas: this.canvas, key: this.key };
+    return this.prepareStage("all", ui, state, handlers, pixelsPerUnit);
   }
 
   dispose() { this.canvas.width = this.canvas.height = this.timeline.width = this.timeline.height = this.labels.width = this.labels.height = this.effects.width = this.effects.height = 1; this.hits.clear(); this.inspector.dispose(); }
