@@ -1,13 +1,12 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { ArrowRight, Mail } from "lucide-react";
 import { localizedPath } from "../lib/i18n";
 import { getStoreCopy } from "../lib/store-copy";
 import { AppleLogo, BetaTag, WindowsLogo, storeUrl, usePlatform } from "./store-buttons";
 import type { Locale } from "../lib/i18n";
 import type { FooterCopy } from "../lib/translations";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FillText, fillWords, useScene } from "./mg/scene";
 
 const supportChannels = [
@@ -30,6 +29,9 @@ export function Footer({
 }: FooterProps) {
   const homePath = localizedPath(locale, "/");
   const platform = usePlatform();
+  const linksGridRef = useRef<HTMLDivElement>(null);
+  const [linksRevealed, setLinksRevealed] = useState(false);
+
   const footerLinks = {
     product: [
       { label: copy.productLinks.zoom, href: `${homePath}#zoom` },
@@ -61,6 +63,23 @@ export function Footer({
 
   const rootRef = useRef<HTMLElement>(null);
 
+  useEffect(() => {
+    const el = linksGridRef.current;
+    if (!el) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setLinksRevealed(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setLinksRevealed(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   useScene(rootRef, ({ q, gsap, reduced }) => {
     fillWords(q, q(".ft-cta")[0], "top 85%", "top 45%");
     if (reduced) return;
@@ -84,23 +103,25 @@ export function Footer({
           <h2 className="mg-h2 mt-4 max-w-[14ch]"><FillText text={copy.ctaTitle} /></h2>
           <p className="mt-5 max-w-md text-[15px] leading-relaxed text-muted-foreground md:text-base">{copy.ctaText}</p>
         </div>
-        <motion.a
+        <a
           href={storeUrl(platform)}
           target="_blank"
           rel="noopener noreferrer"
-          className="mg-cta store-beta-host group relative shrink-0"
-          whileTap={{ scale: 0.98 }}
+          className="mg-cta store-beta-host group relative shrink-0 active:scale-[0.98]"
         >
           {platform === "windows" ? <WindowsLogo className="h-[16px] w-[16px]" /> : <AppleLogo className="h-[18px] w-[18px]" />}
           <span>{platform === "windows" ? getStoreCopy(locale).microsoftStoreButton : copy.appStoreButton}</span>
           {platform === "windows" && <BetaTag locale={locale} side="top" />}
           <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-        </motion.a>
+        </a>
       </div>
 
       {/* Links */}
       <div className="mx-auto w-full max-w-[1240px] px-6 md:px-10">
-        <div className={`grid grid-cols-2 gap-10 border-t border-foreground/20 py-14 ${showProductLinks ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
+        <div
+          ref={linksGridRef}
+          className={`grid grid-cols-2 gap-10 border-t border-foreground/20 py-14 ${showProductLinks ? "md:grid-cols-4" : "md:grid-cols-3"}`}
+        >
           <div className="col-span-2 md:col-span-1">
             <div className="mb-5 flex items-center gap-3">
               <img src="/icon-192.png" alt="" className="h-9 w-9 rounded-[9px]" />
@@ -125,10 +146,10 @@ export function Footer({
           </div>
 
           {showProductLinks && (
-            <FooterLinkGroup title={copy.groups.product} links={footerLinks.product} delay={0.1} />
+            <FooterLinkGroup title={copy.groups.product} links={footerLinks.product} delay={0.1} revealed={linksRevealed} />
           )}
-          <FooterLinkGroup title={copy.groups.resources} links={footerLinks.resources} delay={0.15} />
-          <FooterLinkGroup title={copy.groups.legal} links={footerLinks.legal} delay={0.2} />
+          <FooterLinkGroup title={copy.groups.resources} links={footerLinks.resources} delay={0.15} revealed={linksRevealed} />
+          <FooterLinkGroup title={copy.groups.legal} links={footerLinks.legal} delay={0.2} revealed={linksRevealed} />
         </div>
       </div>
 
@@ -187,37 +208,40 @@ function SocialIcon({ icon }: { icon: string }) {
 function FooterLinkGroup({
   title,
   links,
-  delay
+  delay,
+  revealed,
 }: {
   title: string;
   links: Array<{ label: string; href: string; external?: boolean }>;
   delay: number;
+  revealed: boolean;
 }) {
   return (
     <div>
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.6, delay }}
-    >
-      <h3 className="mg-label mb-6">{title}</h3>
-      <ul className="space-y-3">
-        {links.map((link) => (
-          <li key={link.label}>
-            <a
-              href={link.href}
-              target={link.external ? "_blank" : undefined}
-              rel={link.external ? "noopener noreferrer" : undefined}
-              className="group inline-flex items-center gap-2 text-sm text-foreground/80 transition-colors hover:text-foreground"
-            >
-              <span className="h-px w-0 bg-accent transition-all duration-300 group-hover:w-3" aria-hidden="true" />
-              {link.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </motion.div>
+      <div
+        style={{
+          opacity: revealed ? 1 : 0,
+          transform: revealed ? "translate3d(0, 0, 0)" : "translate3d(0, 20px, 0)",
+          transition: `opacity 600ms ease ${delay}s, transform 600ms cubic-bezier(0.16, 1, 0.3, 1) ${delay}s`,
+        }}
+      >
+        <h3 className="mg-label mb-6">{title}</h3>
+        <ul className="space-y-3">
+          {links.map((link) => (
+            <li key={link.label}>
+              <a
+                href={link.href}
+                target={link.external ? "_blank" : undefined}
+                rel={link.external ? "noopener noreferrer" : undefined}
+                className="group inline-flex items-center gap-2 text-sm text-foreground/80 transition-colors hover:text-foreground"
+              >
+                <span className="h-px w-0 bg-accent transition-all duration-300 group-hover:w-3" aria-hidden="true" />
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

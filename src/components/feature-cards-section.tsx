@@ -295,6 +295,23 @@ const dynamicIslandBaseGlassOptions = {
  */
 export function FeatureCardsSection({ copy }: { copy: FeatureCardsCopy }) {
   const rootRef = useRef<HTMLElement>(null);
+  const [canLoadMedia, setCanLoadMedia] = useState(false);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || canLoadMedia) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setCanLoadMedia(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "3200px 0px", threshold: 0 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canLoadMedia]);
 
   useScene(rootRef, ({ q, gsap, reduced }) => {
     if (reduced || window.innerWidth < 1024) return;
@@ -351,6 +368,7 @@ export function FeatureCardsSection({ copy }: { copy: FeatureCardsCopy }) {
           {copy.items.map((item, index) => (
             <FeatureCard
               key={item.title}
+              canLoadMedia={canLoadMedia}
               copy={copy}
               item={item}
               index={index}
@@ -364,11 +382,13 @@ export function FeatureCardsSection({ copy }: { copy: FeatureCardsCopy }) {
 }
 
 function FeatureCard({
+  canLoadMedia,
   copy,
   item,
   index,
   variant,
 }: {
+  canLoadMedia: boolean;
   copy: FeatureCardsCopy;
   item: FeatureCardsCopy["items"][number];
   index: number;
@@ -390,7 +410,7 @@ function FeatureCard({
     >
       <article className="group flex h-full flex-col rounded-[18px] border border-border bg-card p-3 transition-colors duration-300 hover:border-[var(--mg-accent)]">
         <div className="theme-dark rounded-[10px]">
-          <FeatureThumb copy={copy} variant={variant} />
+          <FeatureThumb canLoadMedia={canLoadMedia} copy={copy} variant={variant} />
         </div>
 
         <div className="flex flex-1 flex-col px-2 pb-4 pt-6 md:px-3 md:pb-5 md:pt-7">
@@ -441,14 +461,16 @@ function FeatureCard({
 }
 
 function FeatureThumb({
+  canLoadMedia,
   copy,
   variant,
 }: {
+  canLoadMedia: boolean;
   copy: FeatureCardsCopy;
   variant: FeatureVariant;
 }) {
   if (variant === "dynamicIsland") {
-    return <DynamicIslandThumb copy={copy.dynamicIslandThumb} />;
+    return <DynamicIslandThumb canLoadMedia={canLoadMedia} copy={copy.dynamicIslandThumb} />;
   }
 
   if (variant === "effectLayers") {
@@ -463,11 +485,17 @@ function FeatureThumb({
     return <BeautyThumb copy={copy.beautyThumb} />;
   }
 
-  return <GlassThumb copy={copy.glassThumb} />;
+  return <GlassThumb canLoadMedia={canLoadMedia} copy={copy.glassThumb} />;
 }
 
-function GlassThumb({ copy }: { copy: FeatureCardsCopy["glassThumb"] }) {
-  return <LiquidDomCanvasToolbarThumb copy={copy} />;
+function GlassThumb({
+  canLoadMedia,
+  copy,
+}: {
+  canLoadMedia: boolean;
+  copy: FeatureCardsCopy["glassThumb"];
+}) {
+  return <LiquidDomCanvasToolbarThumb canLoadMedia={canLoadMedia} copy={copy} />;
 }
 
 function EffectLayersThumb({
@@ -640,21 +668,21 @@ function EffectLayersThumb({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  useEffect(() => {
-    const updateDrag = (
-      event: PointerEvent,
-      shouldPreventDefault = true,
-    ) => {
-      const current = dragStateRef.current;
-      if (!current || current.pointerId !== event.pointerId) return null;
-      if (shouldPreventDefault && event.cancelable) {
-        event.preventDefault();
-      }
+  const isEffectLayerDragging = dragState !== null;
 
+  useEffect(() => {
+    if (!isEffectLayerDragging) return;
+
+    let rafId = 0;
+    let pendingMove: { clientX: number; clientY: number; pointerId: number } | null = null;
+
+    const applyMove = (clientX: number, clientY: number, pointerId: number) => {
+      const current = dragStateRef.current;
+      if (!current || current.pointerId !== pointerId) return null;
       const next = updateEffectLayerDragPreview(
         current,
-        event.clientX,
-        event.clientY,
+        clientX,
+        clientY,
         clipsRef.current,
         tracksRef.current,
         trackMetricsRef.current,
@@ -664,11 +692,42 @@ function EffectLayersThumb({
       return next;
     };
 
+    const flushPendingMove = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (!pendingMove) return;
+      const { clientX, clientY, pointerId } = pendingMove;
+      pendingMove = null;
+      applyMove(clientX, clientY, pointerId);
+    };
+
     const handlePointerMove = (event: PointerEvent) => {
-      updateDrag(event);
+      const current = dragStateRef.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+      if (event.cancelable) event.preventDefault();
+      pendingMove = {
+        clientX: event.clientX,
+        clientY: event.clientY,
+        pointerId: event.pointerId,
+      };
+      if (!rafId) {
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          if (!pendingMove) return;
+          const { clientX, clientY, pointerId } = pendingMove;
+          pendingMove = null;
+          applyMove(clientX, clientY, pointerId);
+        });
+      }
     };
     const handlePointerUp = (event: PointerEvent) => {
-      const latest = updateDrag(event);
+      const current = dragStateRef.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+      if (event.cancelable) event.preventDefault();
+      flushPendingMove();
+      const latest = applyMove(event.clientX, event.clientY, event.pointerId);
       if (!latest) return;
 
       const result = commitEffectLayerDrag(
@@ -694,10 +753,20 @@ function EffectLayersThumb({
     const handlePointerCancel = (event: PointerEvent) => {
       const current = dragStateRef.current;
       if (!current || current.pointerId !== event.pointerId) return;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      pendingMove = null;
       dragStateRef.current = null;
       setDragState(null);
     };
     const handleWindowBlur = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      pendingMove = null;
       dragStateRef.current = null;
       setDragState(null);
     };
@@ -707,12 +776,13 @@ function EffectLayersThumb({
     document.addEventListener("pointercancel", handlePointerCancel, true);
     window.addEventListener("blur", handleWindowBlur);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       document.removeEventListener("pointermove", handlePointerMove, true);
       document.removeEventListener("pointerup", handlePointerUp, true);
       document.removeEventListener("pointercancel", handlePointerCancel, true);
       window.removeEventListener("blur", handleWindowBlur);
     };
-  }, []);
+  }, [isEffectLayerDragging]);
 
   const focusRoot = () => {
     rootRef.current?.focus({ preventScroll: true });
@@ -1577,8 +1647,10 @@ const dynamicIslandRuntimeTasks = [
 ] as const;
 
 function DynamicIslandThumb({
+  canLoadMedia,
   copy,
 }: {
+  canLoadMedia: boolean;
   copy: FeatureCardsCopy["dynamicIslandThumb"];
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1623,7 +1695,7 @@ function DynamicIslandThumb({
   const [isWallpaperSwitching, setIsWallpaperSwitching] = useState(false);
   const [isPointerOverNotch, setIsPointerOverNotch] = useState(false);
   const [materialMode, setMaterialMode] = useState<NotchMaterialMode>("glass");
-  const canUseLiquidDom = useWebGpuAvailable();
+  const canUseLiquidDom = useWebGpuAvailable(canLoadMedia);
 
   const isDynamicIslandPointerTarget = (clientX: number, clientY: number) => {
     const target = thumbRef.current;
@@ -1807,16 +1879,18 @@ function DynamicIslandThumb({
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    void loadCanvasImage(dynamicIslandIconSource)
-      .then((loadedIcon) => {
-        if (!isMounted) return;
-        iconImage = loadedIcon;
-        draw();
-        requestRender();
-      })
-      .catch((error) => {
-        console.error("Dynamic Island preview loading failed", error);
-      });
+    if (canLoadMedia) {
+      void loadCanvasImage(dynamicIslandIconSource)
+        .then((loadedIcon) => {
+          if (!isMounted) return;
+          iconImage = loadedIcon;
+          draw();
+          requestRender();
+        })
+        .catch((error) => {
+          console.error("Dynamic Island preview loading failed", error);
+        });
+    }
 
     return () => {
       isMounted = false;
@@ -1826,7 +1900,7 @@ function DynamicIslandThumb({
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       requestRenderRef.current = () => undefined;
     };
-  }, [canUseLiquidDom, copy]);
+  }, [canLoadMedia, canUseLiquidDom, copy]);
 
   useEffect(() => {
     const canvas = wallpaperCanvasRef.current;
@@ -1893,16 +1967,18 @@ function DynamicIslandThumb({
     resizeObserver.observe(parent);
     resize();
 
-    void loadCanvasImages(dynamicIslandWallpaperSources)
-      .then((loadedImages) => {
-        if (!isMounted) return;
-        images = loadedImages;
-        draw();
-        requestWallpaperRender();
-      })
-      .catch((error) => {
-        console.error("Dynamic Island wallpaper loading failed", error);
-      });
+    if (canLoadMedia) {
+      void loadCanvasImages(dynamicIslandWallpaperSources)
+        .then((loadedImages) => {
+          if (!isMounted) return;
+          images = loadedImages;
+          draw();
+          requestWallpaperRender();
+        })
+        .catch((error) => {
+          console.error("Dynamic Island wallpaper loading failed", error);
+        });
+    }
 
     return () => {
       isMounted = false;
@@ -1910,7 +1986,7 @@ function DynamicIslandThumb({
       resizeObserver.disconnect();
       requestWallpaperRenderRef.current = () => undefined;
     };
-  }, []);
+  }, [canLoadMedia]);
 
   const requestWallpaperFrame = (immediate = false) => {
     if (immediate) {
@@ -2215,34 +2291,53 @@ function DynamicIslandThumb({
     requestWallpaperFrame(true);
   };
 
+  const dynamicIslandHandlersRef = useRef({
+    finishWallpaperPointerDrag,
+    finishWallpaperTouchDrag,
+    startWallpaperTouchDrag,
+    updateWallpaperTouchDrag,
+  });
+  dynamicIslandHandlersRef.current = {
+    finishWallpaperPointerDrag,
+    finishWallpaperTouchDrag,
+    startWallpaperTouchDrag,
+    updateWallpaperTouchDrag,
+  };
+
   useEffect(() => {
     const thumb = thumbRef.current;
     if (!thumb) return;
 
     const options = { passive: false };
-    const cancelWallpaperTouchDrag = (event: TouchEvent) => {
-      finishWallpaperTouchDrag(event, true);
-    };
+    const onTouchStart = (event: TouchEvent) =>
+      dynamicIslandHandlersRef.current.startWallpaperTouchDrag(event);
+    const onTouchMove = (event: TouchEvent) =>
+      dynamicIslandHandlersRef.current.updateWallpaperTouchDrag(event);
+    const onTouchEnd = (event: TouchEvent) =>
+      dynamicIslandHandlersRef.current.finishWallpaperTouchDrag(event);
+    const onTouchCancel = (event: TouchEvent) =>
+      dynamicIslandHandlersRef.current.finishWallpaperTouchDrag(event, true);
 
-    thumb.addEventListener("touchstart", startWallpaperTouchDrag, options);
-    thumb.addEventListener("touchmove", updateWallpaperTouchDrag, options);
-    thumb.addEventListener("touchend", finishWallpaperTouchDrag, options);
-    thumb.addEventListener("touchcancel", cancelWallpaperTouchDrag, options);
+    thumb.addEventListener("touchstart", onTouchStart, options);
+    thumb.addEventListener("touchmove", onTouchMove, options);
+    thumb.addEventListener("touchend", onTouchEnd, options);
+    thumb.addEventListener("touchcancel", onTouchCancel, options);
 
     return () => {
-      thumb.removeEventListener("touchstart", startWallpaperTouchDrag);
-      thumb.removeEventListener("touchmove", updateWallpaperTouchDrag);
-      thumb.removeEventListener("touchend", finishWallpaperTouchDrag);
-      thumb.removeEventListener("touchcancel", cancelWallpaperTouchDrag);
+      thumb.removeEventListener("touchstart", onTouchStart);
+      thumb.removeEventListener("touchmove", onTouchMove);
+      thumb.removeEventListener("touchend", onTouchEnd);
+      thumb.removeEventListener("touchcancel", onTouchCancel);
     };
-  });
+  }, []);
 
   useEffect(() => {
     const finishDocumentPointerDrag = (
       event: PointerEvent,
       shouldCancel = false,
     ) => {
-      finishWallpaperPointerDrag(
+      if (wallpaperDragRef.current.pointerId === null) return;
+      dynamicIslandHandlersRef.current.finishWallpaperPointerDrag(
         event.pointerId,
         event.clientX,
         thumbRef.current,
@@ -2265,7 +2360,7 @@ function DynamicIslandThumb({
       const drag = wallpaperDragRef.current;
       if (drag.pointerId === null) return;
 
-      finishWallpaperPointerDrag(
+      dynamicIslandHandlersRef.current.finishWallpaperPointerDrag(
         drag.pointerId,
         drag.currentX,
         thumbRef.current,
@@ -2281,7 +2376,7 @@ function DynamicIslandThumb({
       document.removeEventListener("pointercancel", handlePointerCancel, true);
       window.removeEventListener("blur", handleWindowBlur);
     };
-  });
+  }, []);
 
   const handlePreviewClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (
@@ -2598,7 +2693,7 @@ function DynamicIslandGlassCanvas({
               frameRef.current = 0;
             }
           },
-          { threshold: 0.01 },
+          { rootMargin: "450px 0px", threshold: 0.01 },
         );
         visibilityObserver.observe(parent);
         stopWarmup=prepareFirstGlassFrame(parent,()=>{
@@ -2861,8 +2956,10 @@ function createCanvasToolbarGroups(
 }
 
 function LiquidDomCanvasToolbarThumb({
+  canLoadMedia,
   copy,
 }: {
+  canLoadMedia: boolean;
   copy: FeatureCardsCopy["glassThumb"];
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -2909,7 +3006,7 @@ function LiquidDomCanvasToolbarThumb({
   const [tooltipVisible, setTooltipVisible] = useState(false);
   const [toolbarMode, setToolbarMode] = useState<ToolbarGlassMode>("clear");
   const [isWallpaperSwitching, setIsWallpaperSwitching] = useState(false);
-  const canUseLiquidDom = useWebGpuAvailable();
+  const canUseLiquidDom = useWebGpuAvailable(canLoadMedia);
   const toolbarGroups = useMemo(() => createCanvasToolbarGroups(copy), [copy]);
 
   const layout = useMemo(
@@ -3015,15 +3112,17 @@ function LiquidDomCanvasToolbarThumb({
       raf = 0;
     };
 
-    void loadCanvasToolbarSymbols()
-      .then(() => {
-        if (!isMounted) return;
-        draw(performance.now());
-        requestDraw();
-      })
-      .catch((error) => {
-        console.error("Toolbar symbol loading failed", error);
-      });
+    if (canLoadMedia) {
+      void loadCanvasToolbarSymbols()
+        .then(() => {
+          if (!isMounted) return;
+          draw(performance.now());
+          requestDraw();
+        })
+        .catch((error) => {
+          console.error("Toolbar symbol loading failed", error);
+        });
+    }
 
     resize();
 
@@ -3062,7 +3161,7 @@ function LiquidDomCanvasToolbarThumb({
       canvas.removeEventListener("screen-cam-tooltip-change", requestDraw);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [toolbarGroups]);
+  }, [canLoadMedia, toolbarGroups]);
 
   const dispatchToolbarTooltipChange = () => {
     canvasRef.current?.dispatchEvent(new Event("screen-cam-tooltip-change"));
@@ -3442,27 +3541,43 @@ function LiquidDomCanvasToolbarThumb({
     requestWallpaperFrame(true);
   };
 
+  const toolbarTouchHandlersRef = useRef({
+    finishWallpaperTouchDrag,
+    startWallpaperTouchDrag,
+    updateWallpaperTouchDrag,
+  });
+  toolbarTouchHandlersRef.current = {
+    finishWallpaperTouchDrag,
+    startWallpaperTouchDrag,
+    updateWallpaperTouchDrag,
+  };
+
   useEffect(() => {
     const thumb = thumbRef.current;
     if (!thumb) return;
 
     const options = { passive: false };
-    const cancelWallpaperTouchDrag = (event: TouchEvent) => {
-      finishWallpaperTouchDrag(event, true);
-    };
+    const onTouchStart = (event: TouchEvent) =>
+      toolbarTouchHandlersRef.current.startWallpaperTouchDrag(event);
+    const onTouchMove = (event: TouchEvent) =>
+      toolbarTouchHandlersRef.current.updateWallpaperTouchDrag(event);
+    const onTouchEnd = (event: TouchEvent) =>
+      toolbarTouchHandlersRef.current.finishWallpaperTouchDrag(event);
+    const onTouchCancel = (event: TouchEvent) =>
+      toolbarTouchHandlersRef.current.finishWallpaperTouchDrag(event, true);
 
-    thumb.addEventListener("touchstart", startWallpaperTouchDrag, options);
-    thumb.addEventListener("touchmove", updateWallpaperTouchDrag, options);
-    thumb.addEventListener("touchend", finishWallpaperTouchDrag, options);
-    thumb.addEventListener("touchcancel", cancelWallpaperTouchDrag, options);
+    thumb.addEventListener("touchstart", onTouchStart, options);
+    thumb.addEventListener("touchmove", onTouchMove, options);
+    thumb.addEventListener("touchend", onTouchEnd, options);
+    thumb.addEventListener("touchcancel", onTouchCancel, options);
 
     return () => {
-      thumb.removeEventListener("touchstart", startWallpaperTouchDrag);
-      thumb.removeEventListener("touchmove", updateWallpaperTouchDrag);
-      thumb.removeEventListener("touchend", finishWallpaperTouchDrag);
-      thumb.removeEventListener("touchcancel", cancelWallpaperTouchDrag);
+      thumb.removeEventListener("touchstart", onTouchStart);
+      thumb.removeEventListener("touchmove", onTouchMove);
+      thumb.removeEventListener("touchend", onTouchEnd);
+      thumb.removeEventListener("touchcancel", onTouchCancel);
     };
-  });
+  }, []);
 
   useEffect(() => {
     const canvas = wallpaperCanvasRef.current;
@@ -3528,15 +3643,17 @@ function LiquidDomCanvasToolbarThumb({
 
     parent.addEventListener("screen-cam-wallpaper-change", startTransitionDraw);
 
-    void loadCanvasImages(canvasWallpaperSources)
-      .then((loadedImages) => {
-        if (!isMounted) return;
-        images = loadedImages;
-        draw();
-      })
-      .catch((error) => {
-        console.error("Wallpaper loading failed", error);
-      });
+    if (canLoadMedia) {
+      void loadCanvasImages(canvasWallpaperSources)
+        .then((loadedImages) => {
+          if (!isMounted) return;
+          images = loadedImages;
+          draw();
+        })
+        .catch((error) => {
+          console.error("Wallpaper loading failed", error);
+        });
+    }
 
     return () => {
       isMounted = false;
@@ -3547,7 +3664,7 @@ function LiquidDomCanvasToolbarThumb({
         startTransitionDraw,
       );
     };
-  }, []);
+  }, [canLoadMedia]);
 
   return (
     <div
@@ -3720,43 +3837,58 @@ function ToolbarModeSwitch({
   );
 }
 
-function useWebGpuAvailable() {
-  const [available, setAvailable] = useState(false);
+let webGpuSupportCache: boolean | null = null;
+let webGpuSupportPromise: Promise<boolean> | null = null;
+
+function checkWebGpuAvailable(): Promise<boolean> {
+  if (webGpuSupportCache !== null) return Promise.resolve(webGpuSupportCache);
+  if (webGpuSupportPromise) return webGpuSupportPromise;
+  const gpu = (navigator as Navigator & { gpu?: GPU }).gpu;
+  if (!gpu?.requestAdapter) {
+    webGpuSupportCache = false;
+    return Promise.resolve(false);
+  }
+  if (
+    typeof GPUQueue !== "undefined" &&
+    typeof GPUQueue.prototype?.copyExternalImageToTexture !== "function"
+  ) {
+    webGpuSupportCache = false;
+    return Promise.resolve(false);
+  }
+  webGpuSupportPromise = gpu
+    .requestAdapter()
+    .then((adapter) => {
+      const ok = Boolean(adapter);
+      webGpuSupportCache = ok;
+      return ok;
+    })
+    .catch((error) => {
+      console.error("WebGPU adapter check failed", error);
+      webGpuSupportCache = false;
+      return false;
+    });
+  return webGpuSupportPromise;
+}
+
+function useWebGpuAvailable(enabled = true) {
+  const [available, setAvailable] = useState(() => enabled && webGpuSupportCache === true);
 
   useEffect(() => {
-    let mounted = true;
-    const gpu = (navigator as Navigator & { gpu?: GPU }).gpu;
-
-    if (!gpu?.requestAdapter) {
-      return () => {
-        mounted = false;
-      };
+    if (!enabled) return;
+    if (webGpuSupportCache !== null) {
+      setAvailable(webGpuSupportCache);
+      return;
     }
-
-    void (async () => {
-      const adapter = await gpu.requestAdapter();
-      if (!adapter) return;
-
-      const device = await adapter.requestDevice();
-      const canCopyCanvas =
-        typeof device.queue.copyExternalImageToTexture === "function";
-      device.destroy();
-
-      if (mounted && canCopyCanvas) {
-        setAvailable(true);
-      }
-    })().catch((error) => {
-      if (mounted) {
-        console.error("WebGPU adapter check failed", error);
-      }
+    let mounted = true;
+    void checkWebGpuAvailable().then((ok) => {
+      if (mounted && ok) setAvailable(true);
     });
-
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [enabled]);
 
-  return available;
+  return enabled && available;
 }
 
 type LiquidCoreCanvasHandles = {
@@ -3969,7 +4101,7 @@ function LiquidCoreGlassCanvas({
               frameRef.current = 0;
             }
           },
-          { threshold: 0.01 },
+          { rootMargin: "900px 0px", threshold: 0.01 },
         );
         visibilityObserver.observe(parent);
         stopWarmup=prepareFirstGlassFrame(parent,()=>{
@@ -5243,23 +5375,36 @@ function loadCanvasToolbarSymbols() {
   return canvasToolbarSymbolLoadPromise;
 }
 
-function getCanvasSymbolTintCanvas() {
-  canvasSymbolTintCanvas ??= document.createElement("canvas");
-  return canvasSymbolTintCanvas;
-}
+const canvasTintedSymbolCache = new Map<string, HTMLCanvasElement>();
+const canvasImagePromiseCache = new Map<string, Promise<HTMLImageElement>>();
 
 function loadCanvasImages(srcs: string[]) {
   return Promise.all(srcs.map((src) => loadCanvasImage(src)));
 }
 
 function loadCanvasImage(src: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
+  const cached = canvasImagePromiseCache.get(src);
+  if (cached) return cached;
+
+  const promise = new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.decoding = "async";
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`Failed to load image: ${src}`));
+    image.onload = () => {
+      if (typeof image.decode === "function") {
+        image.decode().then(() => resolve(image), () => resolve(image));
+      } else {
+        resolve(image);
+      }
+    };
+    image.onerror = () => {
+      canvasImagePromiseCache.delete(src);
+      reject(new Error(`Failed to load image: ${src}`));
+    };
     image.src = src;
   });
+
+  canvasImagePromiseCache.set(src, promise);
+  return promise;
 }
 
 function computeCanvasToolbarLayout(
@@ -5745,28 +5890,37 @@ function drawCanvasToolbarSymbol(
   const canvasScale =
     typeof ctx.getTransform === "function" ? ctx.getTransform().a : 1;
   const pixelRatio = Math.max(2, Math.min(canvasScale || 1, 3));
-  const scratch = getCanvasSymbolTintCanvas();
   const scratchWidth = Math.max(1, Math.ceil(width * pixelRatio));
   const scratchHeight = Math.max(1, Math.ceil(height * pixelRatio));
-  const scratchCtx = scratch.getContext("2d");
-  if (!scratchCtx) return false;
-
-  scratch.width = scratchWidth;
-  scratch.height = scratchHeight;
-  scratchCtx.imageSmoothingEnabled = true;
-  scratchCtx.imageSmoothingQuality = "high";
-  scratchCtx.clearRect(0, 0, scratchWidth, scratchHeight);
-  scratchCtx.drawImage(image, 0, 0, scratchWidth, scratchHeight);
-  scratchCtx.globalCompositeOperation = "source-in";
-  scratchCtx.fillStyle = color;
-  scratchCtx.fillRect(0, 0, scratchWidth, scratchHeight);
-  scratchCtx.globalCompositeOperation = "source-over";
+  const cacheKey = `${id}:${scratchWidth}x${scratchHeight}:${color}`;
+  let tinted = canvasTintedSymbolCache.get(cacheKey);
+  if (!tinted) {
+    tinted = document.createElement("canvas");
+    tinted.width = scratchWidth;
+    tinted.height = scratchHeight;
+    const scratchCtx = tinted.getContext("2d");
+    if (!scratchCtx) return false;
+    scratchCtx.imageSmoothingEnabled = true;
+    scratchCtx.imageSmoothingQuality = "high";
+    scratchCtx.drawImage(image, 0, 0, scratchWidth, scratchHeight);
+    scratchCtx.globalCompositeOperation = "source-in";
+    scratchCtx.fillStyle = color;
+    scratchCtx.fillRect(0, 0, scratchWidth, scratchHeight);
+    scratchCtx.globalCompositeOperation = "source-over";
+    canvasTintedSymbolCache.set(cacheKey, tinted);
+    while (canvasTintedSymbolCache.size > 64) {
+      const oldest = canvasTintedSymbolCache.keys().next().value!;
+      const oldCanvas = canvasTintedSymbolCache.get(oldest)!;
+      canvasTintedSymbolCache.delete(oldest);
+      oldCanvas.width = oldCanvas.height = 1;
+    }
+  }
 
   ctx.save();
   ctx.globalAlpha *= alpha;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(scratch, x, y, width, height);
+  ctx.drawImage(tinted, x, y, width, height);
   ctx.restore();
 
   return true;
@@ -6130,6 +6284,7 @@ function isDigitThreeKey(event: KeyboardEvent) {
 }
 
 function ShortcutsThumb() {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [pressedKeys, setPressedKeys] = useState<ShortcutPressedState>(
     shortcutPressedInitialState
   );
@@ -6140,25 +6295,46 @@ function ShortcutsThumb() {
   const colorScheme = shortcutKeyColorSchemes[colorSchemeIndex];
 
   useEffect(() => {
+    const root = rootRef.current;
+    let isVisible = false;
+
     const resetPressedKeys = () => {
-      setPressedKeys(shortcutPressedInitialState);
-      setPointerPressedKey(null);
+      setPressedKeys((current) =>
+        current.cmd || current.digit3 || current.shift
+          ? shortcutPressedInitialState
+          : current,
+      );
+      setPointerPressedKey((current) => (current === null ? null : null));
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      setPressedKeys((current) => ({
-        cmd: current.cmd || event.key === "Meta" || event.metaKey,
-        digit3: current.digit3 || isDigitThreeKey(event),
-        shift: current.shift || event.key === "Shift" || event.shiftKey,
-      }));
+      if (!isVisible) return;
+      const nextCmd = event.key === "Meta" || event.metaKey;
+      const nextThree = isDigitThreeKey(event);
+      const nextShift = event.key === "Shift" || event.shiftKey;
+      if (!nextCmd && !nextThree && !nextShift) return;
+      setPressedKeys((current) => {
+        const cmd = current.cmd || nextCmd;
+        const digit3 = current.digit3 || nextThree;
+        const shift = current.shift || nextShift;
+        if (cmd === current.cmd && digit3 === current.digit3 && shift === current.shift) {
+          return current;
+        }
+        return { cmd, digit3, shift };
+      });
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
-      setPressedKeys((current) => ({
-        cmd: event.key === "Meta" ? false : event.metaKey,
-        digit3: isDigitThreeKey(event) ? false : current.digit3,
-        shift: event.key === "Shift" ? false : event.shiftKey,
-      }));
+      if (!isVisible) return;
+      setPressedKeys((current) => {
+        const cmd = event.key === "Meta" ? false : event.metaKey;
+        const digit3 = isDigitThreeKey(event) ? false : current.digit3;
+        const shift = event.key === "Shift" ? false : event.shiftKey;
+        if (cmd === current.cmd && digit3 === current.digit3 && shift === current.shift) {
+          return current;
+        }
+        return { cmd, digit3, shift };
+      });
     };
 
     const handleVisibilityChange = () => {
@@ -6167,12 +6343,24 @@ function ShortcutsThumb() {
       }
     };
 
+    const observer = root
+      ? new IntersectionObserver(
+          ([entry]) => {
+            isVisible = entry.isIntersecting;
+            if (!isVisible) resetPressedKeys();
+          },
+          { threshold: 0.01 },
+        )
+      : null;
+    if (root) observer?.observe(root);
+
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
     window.addEventListener("blur", resetPressedKeys);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      observer?.disconnect();
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
       window.removeEventListener("blur", resetPressedKeys);
@@ -6181,7 +6369,7 @@ function ShortcutsThumb() {
   }, []);
 
   return (
-    <div className="relative aspect-[4/3] overflow-hidden rounded-[10px] border border-white/10 bg-[linear-gradient(140deg,#030303_0%,#101010_48%,#050505_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+    <div ref={rootRef} className="relative aspect-[4/3] overflow-hidden rounded-[10px] border border-white/10 bg-[linear-gradient(140deg,#030303_0%,#101010_48%,#050505_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.075),transparent_38%,rgba(255,255,255,0.03))]" />
       <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent_12%,rgba(255,255,255,0.055)_46%,transparent_62%)] opacity-45" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_42%,rgba(0,0,0,0.42)_100%)]" />
@@ -6470,23 +6658,41 @@ function BeautyThumb({ copy }: { copy: FeatureCardsCopy["beautyThumb"] }) {
     event.preventDefault();
   };
 
+  const comparisonTouchHandlersRef = useRef({
+    handleComparisonTouchEnd,
+    handleComparisonTouchMove,
+    handleComparisonTouchStart,
+  });
+  comparisonTouchHandlersRef.current = {
+    handleComparisonTouchEnd,
+    handleComparisonTouchMove,
+    handleComparisonTouchStart,
+  };
+
   useEffect(() => {
     const comparisonWindow = comparisonWindowRef.current;
     if (!comparisonWindow) return;
 
     const options = { passive: false };
-    comparisonWindow.addEventListener("touchstart", handleComparisonTouchStart, options);
-    comparisonWindow.addEventListener("touchmove", handleComparisonTouchMove, options);
-    comparisonWindow.addEventListener("touchend", handleComparisonTouchEnd, options);
-    comparisonWindow.addEventListener("touchcancel", handleComparisonTouchEnd, options);
+    const onTouchStart = (event: TouchEvent) =>
+      comparisonTouchHandlersRef.current.handleComparisonTouchStart(event);
+    const onTouchMove = (event: TouchEvent) =>
+      comparisonTouchHandlersRef.current.handleComparisonTouchMove(event);
+    const onTouchEnd = (event: TouchEvent) =>
+      comparisonTouchHandlersRef.current.handleComparisonTouchEnd(event);
+
+    comparisonWindow.addEventListener("touchstart", onTouchStart, options);
+    comparisonWindow.addEventListener("touchmove", onTouchMove, options);
+    comparisonWindow.addEventListener("touchend", onTouchEnd, options);
+    comparisonWindow.addEventListener("touchcancel", onTouchEnd, options);
 
     return () => {
-      comparisonWindow.removeEventListener("touchstart", handleComparisonTouchStart);
-      comparisonWindow.removeEventListener("touchmove", handleComparisonTouchMove);
-      comparisonWindow.removeEventListener("touchend", handleComparisonTouchEnd);
-      comparisonWindow.removeEventListener("touchcancel", handleComparisonTouchEnd);
+      comparisonWindow.removeEventListener("touchstart", onTouchStart);
+      comparisonWindow.removeEventListener("touchmove", onTouchMove);
+      comparisonWindow.removeEventListener("touchend", onTouchEnd);
+      comparisonWindow.removeEventListener("touchcancel", onTouchEnd);
     };
-  });
+  }, []);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (
@@ -6646,7 +6852,6 @@ function BeautyThumb({ copy }: { copy: FeatureCardsCopy["beautyThumb"] }) {
           ...windowTarget,
           transition:
             "border-radius 550ms cubic-bezier(0.16,1,0.3,1), height 550ms cubic-bezier(0.16,1,0.3,1), left 550ms cubic-bezier(0.16,1,0.3,1), top 550ms cubic-bezier(0.16,1,0.3,1), width 550ms cubic-bezier(0.16,1,0.3,1)",
-          willChange: "border-radius, height, left, top, width",
         }}
         tabIndex={0}
       >

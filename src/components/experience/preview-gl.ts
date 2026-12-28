@@ -290,12 +290,14 @@ export class PreviewGL {
   private textures: WebGLTexture[];
   private loc: Record<string, WebGLUniformLocation | null> = {};
   private screenVersion = -1;
-  private textureSizes: Array<{ w: number; h: number }> = [];
+  private textureSizes: Array<{ w: number; h: number; levels: number }> = [];
   private waves = new Float32Array(16);
   private shared: boolean;
   private target: Level | null = null;
   get texture() { return this.target?.tex ?? null; }
   get targetSize() { return this.target; }
+  get baseTexture() { return this.textures[0]; }
+  get baseStorage() { return this.textureSizes[0]; }
 
   constructor(shared?: WebGL2RenderingContext) {
     this.shared = !!shared;
@@ -334,12 +336,31 @@ export class PreviewGL {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      const w = unit === 0 ? 2400 : unit === 1 ? 2048 : 1920;
-      const h = unit === 0 ? 1350 : unit === 1 ? 2048 : 1200;
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      this.textureSizes[unit] = { w, h };
+      // Pre-allocate immutable storage + full mip pyramids up front so
+      // zooming in, opening the loupe, entering 3D, or blurring captions
+      // never reallocates MTLTextures mid-scroll.
+      const w = unit === 0 ? 3072 : unit === 1 ? 2560 : 1920;
+      const h = unit === 0 ? 1728 : unit === 1 ? 2560 : 1200;
+      const levels = unit === 1 ? 1 : Math.floor(Math.log2(Math.max(w, h))) + 1;
+      gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
+      this.textureSizes[unit] = { w, h, levels };
       return t;
     });
+    if (this.shared) {
+      const w = 3072, h = 1728;
+      const tex = gl.createTexture()!, fbo = gl.createFramebuffer()!;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.target = { tex, fbo, w, h };
+    }
     for (const name of ["uCaption", "uCaptionStyle", "uBase", "uOptical", "uScreen", "uSize", "uBaseStorage", "uOpticalStorage", "uOpticalSize", "uPixelScale", "uMotionA", "uMotionB", "uBlur", "uWave", "uLens", "uOptBox", "uLensSamplingRatio", "uPlaneOn", "uInv", "uDepth", "uFocus", "uPlaneRadius"]) {
       this.loc[name] = gl.getUniformLocation(program, name);
     }
@@ -352,14 +373,41 @@ export class PreviewGL {
   private upload(unit: number, source: HTMLCanvasElement) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, this.textures[unit]);
     const size = this.textureSizes[unit];
-    if (size?.w >= source.width && size.h >= source.height) {
+    if (size && size.w >= source.width && size.h >= source.height) {
+      gl.bindTexture(gl.TEXTURE_2D, this.textures[unit]);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
     } else {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-      this.textureSizes[unit] = { w: source.width, h: source.height };
+      gl.deleteTexture(this.textures[unit]);
+      const t = gl.createTexture()!;
+      this.textures[unit] = t;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const w = source.width, h = source.height;
+      const levels = unit === 1 ? 1 : Math.floor(Math.log2(Math.max(w, h))) + 1;
+      gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      this.textureSizes[unit] = { w, h, levels };
     }
+  }
+
+  /** Direct upload of `base` when the optical kernel is an identity pass. */
+  uploadBase(source: HTMLCanvasElement) {
+    const gl = this.gl;
+    this.upload(0, source);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  }
+
+  warmScreen(source: HTMLCanvasElement, version: number) {
+    if (this.screenVersion === version) return;
+    const gl = this.gl;
+    this.upload(2, source);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    this.screenVersion = version;
   }
 
   render(e: PreviewEffects) {
@@ -373,8 +421,8 @@ export class PreviewGL {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        const w = Math.max(2400, e.width), h = Math.max(1350, e.height);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        const w = Math.max(3072, e.width), h = Math.max(1728, e.height);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
         this.target = { tex, fbo, w, h };
@@ -450,8 +498,8 @@ export class PreviewGL {
 export type EditorGpuLayer = { canvas: HTMLCanvasElement; key: string; x: number; y: number; w: number; h: number };
 export type GridLayer = { step: number; x: number; y: number; dpr: number; dark: boolean };
 
-export type PreviewLayer = { u: number; v: number; texture: WebGLTexture; x: number; y: number; w: number; h: number; radius: number };
-export type CursorLayer = Omit<PreviewLayer, "radius"> & { alpha: number };
+export type PreviewLayer = { u: number; v: number; texture: WebGLTexture; flipY?: boolean; x: number; y: number; w: number; h: number; radius: number };
+export type CursorLayer = Omit<PreviewLayer, "radius" | "flipY"> & { alpha: number };
 
 const COMPOSE_FRAG = `#version 300 es
 precision highp float;
@@ -470,7 +518,9 @@ uniform float uInspectorAlpha;
 uniform vec4 uEditorRect;
 uniform vec4 uGrid;
 uniform float uGridColor;
+uniform int uGridOn;
 uniform int uEditorOn;
+uniform int uPreviewFlipY;
 uniform vec2 uSize;
 uniform vec4 uRect;
 uniform float uRadius;
@@ -485,14 +535,17 @@ void main() {
   float distance = (pow(pow(q.x, 4.6) + pow(q.y, 4.6), 1.0 / 4.6) - 1.0) * r;
   float coverage = clamp(0.5 - distance, 0.0, 1.0);
   vec2 previewSize=vec2(textureSize(uPreview,0));
-  vec2 previewUv=clamp(vec2(uv.x,1.0-uv.y)*uPreviewScale,0.5/previewSize,uPreviewScale-0.5/previewSize);
+  float previewVy = uPreviewFlipY == 1 ? 1.0 - uv.y : uv.y;
+  vec2 previewUv=clamp(vec2(uv.x,previewVy)*uPreviewScale,0.5/previewSize,uPreviewScale-0.5/previewSize);
   vec4 preview = texture(uPreview, previewUv) * coverage;
   vec4 background = vec4(0.0);
-  if (uEditorOn == 1) {
+  if (uGridOn == 1) {
     vec2 cell = abs(mod(p-uGrid.xy+uGrid.z*0.5,uGrid.z)-uGrid.z*0.5);
     vec2 cov = clamp(vec2(0.5+uGrid.w*0.5)-cell,0.0,1.0);
     float alpha = cov.x*cov.y*(uGridColor>0.5?0.075:0.07);
     background = vec4(vec3(uGridColor)*alpha,alpha);
+  }
+  if (uEditorOn == 1) {
     vec2 eUv = (p-uEditorRect.xy)/uEditorRect.zw;
     float insideRect = step(0.0,eUv.x)*step(0.0,eUv.y)*step(eUv.x,1.0)*step(eUv.y,1.0);
     vec4 editor = texture(uEditor,clamp(eUv,0.0,1.0))*insideRect;
@@ -729,7 +782,7 @@ export class FrameBlurGL {
     this.down = link(DOWN_FRAG);
     this.compose = link(COMPOSE_FRAG);
     gl.useProgram(this.compose);
-    for (const name of ["uUi", "uPreview", "uSize", "uRect", "uRadius", "uPreviewScale", "uEditor", "uEditorOn", "uEditorRect", "uGrid", "uGridColor", "uInspector", "uInspectorRect", "uInspectorAlpha", "uCursor", "uCursorRect", "uCursorScale", "uCursorAlpha", "uCursorOn"]) this.composeLoc[name] = gl.getUniformLocation(this.compose, name);
+    for (const name of ["uUi", "uPreview", "uPreviewFlipY", "uSize", "uRect", "uRadius", "uPreviewScale", "uEditor", "uEditorOn", "uEditorRect", "uGrid", "uGridColor", "uGridOn", "uInspector", "uInspectorRect", "uInspectorAlpha", "uCursor", "uCursorRect", "uCursorScale", "uCursorAlpha", "uCursorOn"]) this.composeLoc[name] = gl.getUniformLocation(this.compose, name);
     gl.uniform1i(this.composeLoc.uUi, 0); gl.uniform1i(this.composeLoc.uPreview, 1); gl.uniform1i(this.composeLoc.uEditor, 2); gl.uniform1i(this.composeLoc.uInspector, 3); gl.uniform1i(this.composeLoc.uCursor, 4);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -750,14 +803,36 @@ export class FrameBlurGL {
     gl.uniform1i(this.downLoc.uTex, 0);
   }
 
-  prepareEditor(editor: { canvas: HTMLCanvasElement; key: string }) {
+  prepareEditor(prepared: {
+    editor: { canvas: HTMLCanvasElement; key: string };
+    inspector?: { canvas: HTMLCanvasElement; key: string } | null;
+    labels?: { canvas: HTMLCanvasElement; key: string } | null;
+  }) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE2);
     if (!this.editorTex) this.editorTex = this.makeTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.editorTex);
-    if (this.editorKey !== editor.key) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, editor.canvas);
-      this.editorKey = editor.key;
+    if (this.editorKey !== prepared.editor.key) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, prepared.editor.canvas);
+      this.editorKey = prepared.editor.key;
+    }
+    if (prepared.inspector) {
+      gl.activeTexture(gl.TEXTURE3);
+      if (!this.inspectorTex) this.inspectorTex = this.makeTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.inspectorTex);
+      if (this.inspectorKey !== prepared.inspector.key) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, prepared.inspector.canvas);
+        this.inspectorKey = prepared.inspector.key;
+      }
+    }
+    if (prepared.labels) {
+      gl.activeTexture(gl.TEXTURE8);
+      if (!this.timelineLabelTex) this.timelineLabelTex = this.makeTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.timelineLabelTex);
+      if (this.timelineLabelKey !== prepared.labels.key) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, prepared.labels.canvas);
+        this.timelineLabelKey = prepared.labels.key;
+      }
     }
   }
 
@@ -771,6 +846,39 @@ export class FrameBlurGL {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
+  }
+
+  /** Pre-allocate fullscreen FBOs before scrolling begins; mip levels can warm separately in idle. */
+  warm(width: number, height: number, includeLevels = false) {
+    if (width <= 0 || height <= 0) return;
+    const gl = this.gl;
+    if (!this.shared && (this.canvas.width !== width || this.canvas.height !== height)) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+    if (this.sourceWidth !== width || this.sourceHeight !== height) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.src);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      this.sourceWidth = width;
+      this.sourceHeight = height;
+    }
+    if (!this.composed || this.composed.w !== width || this.composed.h !== height) {
+      if (this.composed) { gl.deleteTexture(this.composed.tex); gl.deleteFramebuffer(this.composed.fbo); }
+      gl.activeTexture(gl.TEXTURE0);
+      const tex = this.makeTexture(), fbo = gl.createFramebuffer()!;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      this.composed = { tex, fbo, w: width, h: height };
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    if (includeLevels) this.ensureLevels(width, height);
+  }
+
+  warmLevels(width: number, height: number) {
+    if (width <= 0 || height <= 0) return;
+    this.ensureLevels(width, height);
   }
 
   private ensureLevels(width: number, height: number) {
@@ -853,6 +961,7 @@ export class FrameBlurGL {
       gl.uniform4f(this.composeLoc.uRect, preview.x, preview.y, preview.w, preview.h);
       gl.uniform1f(this.composeLoc.uRadius, preview.radius);
       gl.uniform2f(this.composeLoc.uPreviewScale, preview.u, preview.v);
+      gl.uniform1i(this.composeLoc.uPreviewFlipY, preview.flipY === false ? 0 : 1);
       gl.activeTexture(gl.TEXTURE2);
       if (!this.editorTex) this.editorTex = this.makeTexture();
       gl.bindTexture(gl.TEXTURE_2D, this.editorTex);
@@ -881,11 +990,14 @@ export class FrameBlurGL {
       gl.uniform1f(this.composeLoc.uCursorAlpha, cursor?.alpha ?? 0);
       gl.uniform1f(this.composeLoc.uInspectorAlpha, inspector?.alpha ?? 0);
       gl.uniform4f(this.composeLoc.uInspectorRect, inspector?.x ?? 0, inspector?.y ?? 0, inspector?.w ?? 1, inspector?.h ?? 1);
-      gl.uniform1i(this.composeLoc.uEditorOn, editor ? 1 : 0);
-      if (editor && grid) {
-        gl.uniform4f(this.composeLoc.uEditorRect, editor.x, editor.y, editor.w, editor.h);
+      gl.uniform1i(this.composeLoc.uGridOn, grid ? 1 : 0);
+      if (grid) {
         gl.uniform4f(this.composeLoc.uGrid, grid.x, grid.y, grid.step, grid.dpr);
         gl.uniform1f(this.composeLoc.uGridColor, grid.dark ? 1 : 0);
+      }
+      gl.uniform1i(this.composeLoc.uEditorOn, editor ? 1 : 0);
+      if (editor) {
+        gl.uniform4f(this.composeLoc.uEditorRect, editor.x, editor.y, editor.w, editor.h);
       }
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       scene = this.composed.tex;
@@ -920,7 +1032,7 @@ export class FrameBlurGL {
       if (this.target) { gl.deleteTexture(this.target.tex); gl.deleteFramebuffer(this.target.fbo); }
       gl.activeTexture(gl.TEXTURE0);
       const tex = this.makeTexture(), fbo = gl.createFramebuffer()!;
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       this.target = { tex, fbo, w, h };
@@ -959,8 +1071,6 @@ export class FrameBlurGL {
     gl.uniform1f(this.loc.uA, a);
     gl.uniform2f(this.loc.uB, bx, by);
     gl.uniform1f(this.loc.uMax, max);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return this.canvas;
   }

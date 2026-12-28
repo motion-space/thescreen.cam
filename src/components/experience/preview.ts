@@ -228,6 +228,7 @@ export class Preview {
   private backdropKey = "";
   private sourceSettings = "";
   private sourceTime = Number.NaN;
+  private lastOutput: "fbo" | "base" = "fbo";
   private gl: PreviewGL | null;
   private cursorGL: FrameBlurGL | null = null;
 
@@ -252,6 +253,11 @@ export class Preview {
     }
   }
 
+  warm(time: number) {
+    const tex = screenTexture(time);
+    this.gl?.warmScreen(tex.canvas, tex.version);
+  }
+
   dispose() {
     for(const canvas of captionSprites.values())canvas.width=canvas.height=1;captionSprites.clear();captionPixels=0;captionSprite.canvas=null;captionSprite.key="";captionSprite.scale=0; this.gl?.dispose(); this.cursorGL?.dispose(); }
 
@@ -267,7 +273,8 @@ export class Preview {
     // Reuse only an identical source frame (e.g. a paused preview while the
     // outer camera moves). Advancing time always paints; there is no rate cap.
     const settings = JSON.stringify([state.background, state.zoomClips, state.motionBlur, state.captions, state.captionText, appThemeKey(), meshTextureVersion()]);
-    renderSource = time !== this.sourceTime || settings !== this.sourceSettings || !this.gl?.texture;
+    const hasGpuOutput = this.lastOutput === "base" ? !!this.gl?.baseTexture : !!this.gl?.texture;
+    renderSource = time !== this.sourceTime || settings !== this.sourceSettings || (this.gl ? !hasGpuOutput : false);
     // Resolution steps in quarter octaves, so the buffers are not reallocated
     // (and the content re-quantised) on every frame of a camera zoom; the
     // drawing scale is derived from the integer buffer size so it maps exactly.
@@ -392,28 +399,34 @@ export class Preview {
       // The shader is exactly an identity operation without motion, waves,
       // a loupe or a projected plane. Present the already-rendered base directly.
       const blurOn = state.motionBlur && (Math.abs(motion.a - 1) > 1e-7 || Math.abs(motion.bx) > 1e-5 || Math.abs(motion.by) > 1e-5);
-      if (this.shared || blurOn || waves.length > 0 || lens || plane || caption) output = this.gl.render({
-        base: this.base,
-        width: pw,
-        height: ph,
-        pixelScale: Math.min(pw, ph) / 1080,
-        caption: caption ? { x: (caption.bx - comp.x) * k, y: (caption.by - comp.y) * ky, w: caption.boxW * k, h: caption.boxH * ky, radius: caption.fs * 0.7 * k, alpha: caption.a, mode: state.captions.background as 1 | 2 } : null,
-        motion: state.motionBlur ? motion : { a: 1, bx: 0, by: 0 },
-        blur: 0.5,
-        waves,
-        lens: lens
-          ? {
-              x: (lens.x - comp.x) * k,
-              y: (lens.y - comp.y) * k,
-              r: lens.r * k,
-              presence: lens.presence,
-              samplingRatio: lens.samplingRatio,
-              box: [(lens.box.x - comp.x) * k, (lens.box.y - comp.y) * k, lens.box.w * k, lens.box.h * k],
-              optical: this.optical,
-            }
-          : null,
-        plane,
-      });
+      if (blurOn || waves.length > 0 || lens || plane || caption) {
+        output = this.gl.render({
+          base: this.base,
+          width: pw,
+          height: ph,
+          pixelScale: Math.min(pw, ph) / 1080,
+          caption: caption ? { x: (caption.bx - comp.x) * k, y: (caption.by - comp.y) * ky, w: caption.boxW * k, h: caption.boxH * ky, radius: caption.fs * 0.7 * k, alpha: caption.a, mode: state.captions.background as 1 | 2 } : null,
+          motion: state.motionBlur ? motion : { a: 1, bx: 0, by: 0 },
+          blur: 0.5,
+          waves,
+          lens: lens
+            ? {
+                x: (lens.x - comp.x) * k,
+                y: (lens.y - comp.y) * k,
+                r: lens.r * k,
+                presence: lens.presence,
+                samplingRatio: lens.samplingRatio,
+                box: [(lens.box.x - comp.x) * k, (lens.box.y - comp.y) * k, lens.box.w * k, lens.box.h * k],
+                optical: this.optical,
+              }
+            : null,
+          plane,
+        });
+        this.lastOutput = "fbo";
+      } else {
+        if (this.shared) this.gl.uploadBase(this.base);
+        this.lastOutput = "base";
+      }
     }
 
     if (renderSource) {
@@ -424,9 +437,12 @@ export class Preview {
     ctx.save();
     squircle(ctx, comp.x, comp.y, comp.w, comp.h, radius);
     ctx.clip();
-    if (this.shared && this.gl?.texture) {
+    if (this.shared && this.gl && (this.lastOutput === "base" ? this.gl.baseTexture : this.gl.texture)) {
       const m = ctx.getTransform();
-      this.gpuLayer = { u: pw/this.gl.targetSize!.w, v: ph/this.gl.targetSize!.h, texture: this.gl.texture, x: m.e + comp.x * m.a, y: m.f + comp.y * m.d, w: comp.w * m.a, h: comp.h * m.d, radius: radius * m.a };
+      const directBase = this.lastOutput === "base";
+      const storage = directBase ? this.gl.baseStorage : this.gl.targetSize!;
+      const texture = directBase ? this.gl.baseTexture : this.gl.texture!;
+      this.gpuLayer = { u: pw / storage.w, v: ph / storage.h, texture, flipY: !directBase, x: m.e + comp.x * m.a, y: m.f + comp.y * m.d, w: comp.w * m.a, h: comp.h * m.d, radius: radius * m.a };
       ctx.save(); ctx.globalCompositeOperation = "destination-out";
       ctx.fillStyle = "#000";
       ctx.fillRect(comp.x, comp.y, comp.w, comp.h); ctx.restore();

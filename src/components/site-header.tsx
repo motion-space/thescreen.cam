@@ -1,6 +1,5 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
 import {
   ArrowRight,
   Check,
@@ -10,7 +9,7 @@ import {
   Moon,
   Sun,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   localeLabels,
   localePreferenceCookieName,
@@ -34,45 +33,6 @@ type SiteHeaderProps = {
 
 type MobilePanel = "main" | "language";
 
-const panelVariants = {
-  enter: (direction: number) => ({
-    x: direction > 0 ? "100%" : "-100%",
-    opacity: 0,
-  }),
-  center: {
-    x: 0,
-    opacity: 1,
-  },
-  exit: (direction: number) => ({
-    x: direction > 0 ? "-100%" : "100%",
-    opacity: 0,
-  }),
-};
-
-const mobileItemVariants: Variants = {
-  hidden: ({ direction }: { direction: number; index: number }) => ({
-    x: direction > 0 ? 24 : -24,
-    opacity: 0,
-  }),
-  visible: ({ index }: { direction: number; index: number }) => ({
-    x: 0,
-    opacity: 1,
-    transition: {
-      delay: 0.08 + index * 0.055,
-      duration: 0.36,
-      ease: [0.16, 1, 0.3, 1],
-    },
-  }),
-  exit: ({ direction }: { direction: number; index: number }) => ({
-    x: direction > 0 ? -16 : 16,
-    opacity: 0,
-    transition: {
-      duration: 0.18,
-      ease: [0.4, 0, 1, 1],
-    },
-  }),
-};
-
 export function SiteHeader({
   copy,
   currentPath = "/",
@@ -80,14 +40,12 @@ export function SiteHeader({
   languageLabel,
   locale,
 }: SiteHeaderProps) {
+  const navRef = useRef<HTMLElement>(null);
+  const openRafRef = useRef(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileMenuPresent, setIsMobileMenuPresent] = useState(false);
-  const reducedMotion = useReducedMotion();
-  const menuTransition = { duration: reducedMotion ? 0.1 : 0.34, ease: [0.16, 1, 0.3, 1] as const };
-  const itemVariants: Variants = reducedMotion ? { hidden: { opacity: 0, x: 0 }, visible: { opacity: 1, x: 0, transition: { duration: 0.1 } }, exit: { opacity: 0, x: 0, transition: { duration: 0.1 } } } : mobileItemVariants;
-  const mobilePanelVariants = reducedMotion ? { enter: { x: 0, opacity: 0 }, center: { x: 0, opacity: 1 }, exit: { x: 0, opacity: 0 } } : panelVariants;
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("main");
-  const [panelDirection, setPanelDirection] = useState(1);
   const navLinks = [
     { label: copy.nav.docs, href: localizedPath(locale, "/docs"), path: "/docs" },
     { label: copy.nav.cursors, href: localizedPath(locale, "/cursors"), path: "/cursors" },
@@ -97,35 +55,77 @@ export function SiteHeader({
   const currentLanguageLabel = localeLabels[locale];
   const platform = usePlatform();
   const storeCopy = getStoreCopy(locale);
-  const [isScrolled, setIsScrolled] = useState(false);
   const [isOverMedia, setIsOverMedia] = useState(false);
 
   useEffect(() => {
-    const handleOverMedia = (event: Event) => setIsOverMedia(Boolean((event as CustomEvent<boolean>).detail));
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReducedMotion(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    const handleOverMedia = (event: Event) =>
+      setIsOverMedia(Boolean((event as CustomEvent<boolean>).detail));
     setIsOverMedia(Boolean((window as Window & { __scOverMedia?: boolean }).__scOverMedia));
     window.addEventListener("sc:over-media", handleOverMedia);
     return () => window.removeEventListener("sc:over-media", handleOverMedia);
   }, []);
 
   useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
     let scrolled = window.scrollY > 8;
-    setIsScrolled(scrolled);
+    nav.classList.toggle("is-scrolled", scrolled);
+
+    // Pre-compile the compositor's backdrop-filter pipeline during initial mount
+    // before scrolling starts, avoiding a first-scroll GPU render-pass stall.
+    let warmRaf1 = 0;
+    let warmRaf2 = 0;
+    if (!scrolled) {
+      nav.dataset.backdropWarm = "true";
+      warmRaf1 = requestAnimationFrame(() => {
+        warmRaf2 = requestAnimationFrame(() => {
+          delete nav.dataset.backdropWarm;
+        });
+      });
+    }
+
     const handleScroll = () => {
       const next = window.scrollY > 8;
       if (next !== scrolled) {
         scrolled = next;
-        setIsScrolled(next);
+        delete nav.dataset.backdropWarm;
+        nav.classList.toggle("is-scrolled", next);
       }
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      cancelAnimationFrame(warmRaf1);
+      cancelAnimationFrame(warmRaf2);
+      delete nav.dataset.backdropWarm;
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileMenuPresent || isMobileMenuOpen) return;
+    const timeout = window.setTimeout(
+      () => setIsMobileMenuPresent(false),
+      reducedMotion ? 100 : 340,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [isMobileMenuOpen, isMobileMenuPresent, reducedMotion]);
+
+  useEffect(() => {
+    return () => cancelAnimationFrame(openRafRef.current);
   }, []);
 
   useEffect(() => {
     if (!isMobileMenuPresent) return;
 
     const previousOverflow = document.body.style.overflow;
-
     document.body.style.overflow = "hidden";
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -144,34 +144,37 @@ export function SiteHeader({
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 768px)");
-    const closeOnDesktop = () => { if (desktop.matches) setIsMobileMenuOpen(false); };
+    const closeOnDesktop = () => {
+      if (desktop.matches) setIsMobileMenuOpen(false);
+    };
     desktop.addEventListener("change", closeOnDesktop);
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
 
   const toggleMobileMenu = () => {
+    cancelAnimationFrame(openRafRef.current);
     if (isMobileMenuOpen) {
       setIsMobileMenuOpen(false);
       return;
     }
 
     setMobilePanel("main");
-    setPanelDirection(1);
     setIsMobileMenuPresent(true);
-    setIsMobileMenuOpen(true);
+    openRafRef.current = requestAnimationFrame(() => {
+      setIsMobileMenuOpen(true);
+    });
   };
 
   const closeMobileMenu = () => {
+    cancelAnimationFrame(openRafRef.current);
     setIsMobileMenuOpen(false);
   };
 
   const showLanguageMenu = () => {
-    setPanelDirection(1);
     setMobilePanel("language");
   };
 
   const showMainMenu = () => {
-    setPanelDirection(-1);
     setMobilePanel("main");
   };
 
@@ -187,20 +190,22 @@ export function SiteHeader({
     document.cookie = `${localePreferenceCookieName}=${encodeURIComponent(nextLocale)}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`;
   };
 
+  const easeOutExpo = "cubic-bezier(0.16, 1, 0.3, 1)";
+
   return (
     <>
       <ViewfinderCursor />
 
-      <motion.nav
-        className={`site-bar ${isScrolled ? "is-scrolled" : ""} ${isMobileMenuPresent ? "is-menu-open" : ""} ${isOverMedia && !isMobileMenuPresent ? "theme-dark over-media" : ""}`}
+      <nav
+        ref={navRef}
+        className={`site-bar ${isMobileMenuPresent ? "is-menu-open" : ""} ${isOverMedia && !isMobileMenuPresent ? "theme-dark over-media" : ""}`}
         aria-label={copy.primaryNavigationAria}
       >
         <div className="site-bar-inner">
           <div className="flex items-center gap-5">
-            <motion.a
+            <a
               href={localizedPath(locale, "/")}
-              className="flex cursor-pointer items-center gap-2.5"
-              whileTap={{ scale: 0.97 }}
+              className="flex cursor-pointer items-center gap-2.5 transition-transform duration-150 active:scale-[0.97]"
               aria-label={copy.homeAria}
             >
               <img
@@ -209,7 +214,7 @@ export function SiteHeader({
                 className="h-8 w-8 rounded-[8px] shadow-[0_2px_10px_rgba(0,0,0,0.2)]"
               />
               <span className="hidden text-[15px] font-semibold tracking-[-0.02em] text-foreground sm:inline">ScreenCam</span>
-            </motion.a>
+            </a>
           </div>
 
           <div className="absolute left-1/2 hidden -translate-x-1/2 items-center md:flex">
@@ -272,196 +277,191 @@ export function SiteHeader({
               <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
             </a>
 
-          <motion.button
-            type="button"
-            className="icon-button text-foreground md:hidden"
-            aria-label={isMobileMenuOpen ? copy.closeMenuAria : copy.menuAria}
-            aria-expanded={isMobileMenuOpen}
-            aria-controls="site-mobile-menu"
-            title={isMobileMenuOpen ? copy.closeMenuAria : copy.menuAria}
-            onClick={toggleMobileMenu}
-            whileTap={{ scale: 0.94 }}
-          >
-            <span className="relative h-4 w-5" aria-hidden="true">
-              <motion.span
-                className="absolute left-0 top-0 h-px w-5 bg-current"
-                animate={isMobileMenuOpen ? { rotate: 45, y: 7.5 } : { rotate: 0, y: 0 }}
-                transition={{ duration: reducedMotion ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
-              />
-              <motion.span
-                className="absolute left-0 top-1/2 h-px w-5 -translate-y-1/2 bg-current"
-                animate={isMobileMenuOpen ? { opacity: 0, scaleX: 0.35 } : { opacity: 1, scaleX: 1 }}
-                transition={{ duration: reducedMotion ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
-              />
-              <motion.span
-                className="absolute bottom-0 left-0 h-px w-5 bg-current"
-                animate={isMobileMenuOpen ? { rotate: -45, y: -7.5 } : { rotate: 0, y: 0 }}
-                transition={{ duration: reducedMotion ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
-              />
-            </span>
-          </motion.button>
-          </div>
-        </div>
-      </motion.nav>
-
-      <AnimatePresence onExitComplete={() => { if (!isMobileMenuOpen) setIsMobileMenuPresent(false); }}>
-        {isMobileMenuOpen && (
-          <motion.div
-            className="site-mobile-overlay fixed inset-0 z-[70] md:hidden"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reducedMotion ? 0.1 : 0.22 }}
-          >
             <button
               type="button"
-              className="absolute inset-0 bg-[var(--overlay)] backdrop-blur-sm"
-              aria-label={copy.closeMenuAria}
-              onClick={closeMobileMenu}
-            />
-
-            <motion.div
-              className="site-mobile-menu absolute inset-x-0 top-16 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-b border-rule bg-background"
-              id="site-mobile-menu"
-              role="dialog"
-              aria-modal="true"
-              aria-label={copy.primaryNavigationAria}
-              initial={{ y: reducedMotion ? 0 : -18, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: reducedMotion ? 0 : -16, opacity: 0 }}
-              transition={menuTransition}
+              className="icon-button text-foreground transition-transform duration-150 active:scale-[0.94] md:hidden"
+              aria-label={isMobileMenuOpen ? copy.closeMenuAria : copy.menuAria}
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="site-mobile-menu"
+              title={isMobileMenuOpen ? copy.closeMenuAria : copy.menuAria}
+              onClick={toggleMobileMenu}
             >
-              <div className="mx-auto w-full max-w-7xl px-5 pb-5 pt-1">
-                <div className="relative overflow-hidden"
-                  style={{ height: (mobilePanel === "main" ? navLinks.length + 2 : supportedLocales.length + 1) * 56 }}>
-                  <AnimatePresence custom={panelDirection}>
-                    {mobilePanel === "main" ? (
-                      <motion.div
-                        key="main"
-                        className="absolute inset-x-0 top-0"
-                        custom={panelDirection}
-                        variants={mobilePanelVariants}
-                        initial="enter"
-                        animate="center"
-                        exit="exit"
-                        transition={{ duration: reducedMotion ? 0.1 : 0.32, ease: [0.16, 1, 0.3, 1] }}
-                      >
-                        <div>
-                          {navLinks.map((item, index) => (
-                            <motion.a
-                              key={item.label}
-                              href={item.href}
-                              custom={{ direction: panelDirection, index }}
-                              variants={itemVariants}
-                              initial="hidden"
-                              animate="visible"
-                              exit="exit"
-                              onClick={closeMobileMenu}
-                              className="flex h-14 items-center justify-between border-t border-border first:border-t-0 py-4 text-base font-medium text-foreground"
-                            >
-                              <span>{item.label}</span>
-                              <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                            </motion.a>
-                          ))}
+              <span className="relative h-4 w-5" aria-hidden="true">
+                <span
+                  className="absolute left-0 top-0 h-px w-5 bg-current"
+                  style={{
+                    transform: isMobileMenuOpen ? "translateY(7.5px) rotate(45deg)" : "translateY(0) rotate(0deg)",
+                    transition: reducedMotion ? "none" : `transform 240ms ${easeOutExpo}`,
+                  }}
+                />
+                <span
+                  className="absolute left-0 top-1/2 h-px w-5 -translate-y-1/2 bg-current"
+                  style={{
+                    opacity: isMobileMenuOpen ? 0 : 1,
+                    transform: `scaleX(${isMobileMenuOpen ? 0.35 : 1})`,
+                    transition: reducedMotion ? "none" : `opacity 180ms ${easeOutExpo}, transform 180ms ${easeOutExpo}`,
+                  }}
+                />
+                <span
+                  className="absolute bottom-0 left-0 h-px w-5 bg-current"
+                  style={{
+                    transform: isMobileMenuOpen ? "translateY(-7.5px) rotate(-45deg)" : "translateY(0) rotate(0deg)",
+                    transition: reducedMotion ? "none" : `transform 240ms ${easeOutExpo}`,
+                  }}
+                />
+              </span>
+            </button>
+          </div>
+        </div>
+      </nav>
 
-                          <motion.button
-                            type="button"
-                            custom={{ direction: panelDirection, index: navLinks.length }}
-                            variants={itemVariants}
-                            initial="hidden"
-                            animate="visible"
-                            exit="exit"
-                            onClick={showLanguageMenu}
-                            className="flex h-14 w-full items-center justify-between border-t border-border first:border-t-0 py-4 text-left text-base font-medium text-foreground"
-                          >
-                            <span>{languageLabel}</span>
-                            <span className="flex items-center gap-2 text-sm font-normal text-muted-foreground">
-                              {localeLabels[locale]}
-                              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                            </span>
-                          </motion.button>
+      {isMobileMenuPresent && (
+        <div
+          className="site-mobile-overlay fixed inset-0 z-[70] md:hidden"
+          style={{
+            opacity: isMobileMenuOpen ? 1 : 0,
+            pointerEvents: isMobileMenuOpen ? "auto" : "none",
+            transition: `opacity ${reducedMotion ? 100 : 220}ms ease`,
+          }}
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-[var(--overlay)] backdrop-blur-sm"
+            aria-label={copy.closeMenuAria}
+            onClick={closeMobileMenu}
+          />
 
-                          <motion.a
-                            href={storeUrl(platform)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            custom={{ direction: panelDirection, index: navLinks.length + 1 }}
-                            variants={itemVariants}
-                            initial="hidden"
-                            animate="visible"
-                            exit="exit"
-                            onClick={closeMobileMenu}
-                            className="flex h-14 items-center justify-between border-t border-border first:border-t-0 py-4 text-base font-medium text-foreground"
-                          >
-                            <span className="flex items-center gap-2">
-                              {platform === "windows" ? storeCopy.microsoftStore : copy.appStore}
-                              {platform === "windows" && <span className="store-beta">{storeCopy.beta}</span>}
-                            </span>
-                            <ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                          </motion.a>
-                        </div>
-                      </motion.div>
-                    ) : (
-                      <motion.div
-                        key="language"
-                        className="absolute inset-x-0 top-0"
-                        custom={panelDirection}
-                        variants={mobilePanelVariants}
-                        initial="enter"
-                        animate="center"
-                        exit="exit"
-                        transition={{ duration: reducedMotion ? 0.1 : 0.32, ease: [0.16, 1, 0.3, 1] }}
-                      >
-                        <div>
-                          <motion.button
-                            type="button"
-                            custom={{ direction: panelDirection, index: 0 }}
-                            variants={itemVariants}
-                            initial="hidden"
-                            animate="visible"
-                            exit="exit"
-                            onClick={showMainMenu}
-                            className="flex h-14 w-full items-center gap-3 border-t border-border first:border-t-0 py-4 text-left text-base font-medium text-foreground"
-                            aria-label={copy.backToMenuAria}
-                          >
-                            <ChevronLeft className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                            {languageLabel}
-                          </motion.button>
+          <div
+            className="site-mobile-menu absolute inset-x-0 top-16 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-b border-rule bg-background"
+            id="site-mobile-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label={copy.primaryNavigationAria}
+            style={{
+              opacity: isMobileMenuOpen ? 1 : 0,
+              transform: reducedMotion
+                ? "none"
+                : `translate3d(0, ${isMobileMenuOpen ? 0 : -16}px, 0)`,
+              transition: reducedMotion
+                ? "opacity 100ms ease"
+                : `opacity 340ms ${easeOutExpo}, transform 340ms ${easeOutExpo}`,
+            }}
+          >
+            <div className="mx-auto w-full max-w-7xl px-5 pb-5 pt-1">
+              <div
+                className="relative overflow-hidden"
+                style={{
+                  height: (mobilePanel === "main" ? navLinks.length + 2 : supportedLocales.length + 1) * 56,
+                  transition: reducedMotion ? "none" : `height 320ms ${easeOutExpo}`,
+                }}
+              >
+                <div
+                  className="absolute inset-x-0 top-0"
+                  aria-hidden={mobilePanel !== "main"}
+                  style={{
+                    opacity: mobilePanel === "main" ? 1 : 0,
+                    pointerEvents: mobilePanel === "main" ? "auto" : "none",
+                    transform: reducedMotion
+                      ? "none"
+                      : `translate3d(${mobilePanel === "main" ? "0%" : "-100%"}, 0, 0)`,
+                    transition: reducedMotion
+                      ? "opacity 100ms ease"
+                      : `transform 320ms ${easeOutExpo}, opacity 320ms ${easeOutExpo}`,
+                  }}
+                >
+                  {navLinks.map((item) => (
+                    <a
+                      key={item.label}
+                      href={item.href}
+                      tabIndex={mobilePanel === "main" ? undefined : -1}
+                      onClick={closeMobileMenu}
+                      className="flex h-14 items-center justify-between border-t border-border first:border-t-0 py-4 text-base font-medium text-foreground"
+                    >
+                      <span>{item.label}</span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    </a>
+                  ))}
 
-                          {supportedLocales.map((language, index) => (
-                            <motion.a
-                              key={language}
-                              href={localizedPath(language, currentPath)}
-                              aria-current={language === locale ? "page" : undefined}
-                              custom={{ direction: panelDirection, index: index + 1 }}
-                              variants={itemVariants}
-                              initial="hidden"
-                              animate="visible"
-                              exit="exit"
-                              onClick={() => {
-                                rememberLocale(language);
-                                closeMobileMenu();
-                              }}
-                              className={`flex h-14 items-center justify-between border-t border-border first:border-t-0 py-4 text-base font-medium transition-colors ${
-                                language === locale ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-                              }`}
-                            >
-                              <span>{localeLabels[language]}</span>
-                              {language === locale && (
-                                <Check className="h-4 w-4 text-foreground" aria-hidden="true" />
-                              )}
-                            </motion.a>
-                          ))}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  <button
+                    type="button"
+                    tabIndex={mobilePanel === "main" ? undefined : -1}
+                    onClick={showLanguageMenu}
+                    className="flex h-14 w-full items-center justify-between border-t border-border first:border-t-0 py-4 text-left text-base font-medium text-foreground"
+                  >
+                    <span>{languageLabel}</span>
+                    <span className="flex items-center gap-2 text-sm font-normal text-muted-foreground">
+                      {localeLabels[locale]}
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  </button>
+
+                  <a
+                    href={storeUrl(platform)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    tabIndex={mobilePanel === "main" ? undefined : -1}
+                    onClick={closeMobileMenu}
+                    className="flex h-14 items-center justify-between border-t border-border first:border-t-0 py-4 text-base font-medium text-foreground"
+                  >
+                    <span className="flex items-center gap-2">
+                      {platform === "windows" ? storeCopy.microsoftStore : copy.appStore}
+                      {platform === "windows" && <span className="store-beta">{storeCopy.beta}</span>}
+                    </span>
+                    <ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  </a>
+                </div>
+
+                <div
+                  className="absolute inset-x-0 top-0"
+                  aria-hidden={mobilePanel !== "language"}
+                  style={{
+                    opacity: mobilePanel === "language" ? 1 : 0,
+                    pointerEvents: mobilePanel === "language" ? "auto" : "none",
+                    transform: reducedMotion
+                      ? "none"
+                      : `translate3d(${mobilePanel === "language" ? "0%" : "100%"}, 0, 0)`,
+                    transition: reducedMotion
+                      ? "opacity 100ms ease"
+                      : `transform 320ms ${easeOutExpo}, opacity 320ms ${easeOutExpo}`,
+                  }}
+                >
+                  <button
+                    type="button"
+                    tabIndex={mobilePanel === "language" ? undefined : -1}
+                    onClick={showMainMenu}
+                    className="flex h-14 w-full items-center gap-3 border-t border-border first:border-t-0 py-4 text-left text-base font-medium text-foreground"
+                    aria-label={copy.backToMenuAria}
+                  >
+                    <ChevronLeft className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    {languageLabel}
+                  </button>
+
+                  {supportedLocales.map((language) => (
+                    <a
+                      key={language}
+                      href={localizedPath(language, currentPath)}
+                      aria-current={language === locale ? "page" : undefined}
+                      tabIndex={mobilePanel === "language" ? undefined : -1}
+                      onClick={() => {
+                        rememberLocale(language);
+                        closeMobileMenu();
+                      }}
+                      className={`flex h-14 items-center justify-between border-t border-border first:border-t-0 py-4 text-base font-medium transition-colors ${
+                        language === locale ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <span>{localeLabels[language]}</span>
+                      {language === locale && (
+                        <Check className="h-4 w-4 text-foreground" aria-hidden="true" />
+                      )}
+                    </a>
+                  ))}
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

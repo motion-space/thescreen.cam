@@ -36,15 +36,41 @@ export function ViewfinderCursor() {
       r: new SpringValue(target.r, SPRINGS.effect),
     };
     let lockedElement: Element | null = null;
+    let lockedRadiusRaw = "";
+    let lockedRectDirty = false;
+    let lastEventTarget: EventTarget | null = null;
     let mode: "idle" | "lock" | "drag" = "idle";
     let frame = 0;
     let visible = false;
+    let lastW = Number.NaN;
+    let lastH = Number.NaN;
+    let lastR = Number.NaN;
 
     const setMode = (nextMode: typeof mode) => {
       if (mode === nextMode) return;
       mode = nextMode;
       root.dataset.mode = nextMode;
       label.textContent = nextMode === "drag" ? "drag" : "";
+    };
+
+    const syncLockedTarget = () => {
+      if (!lockedElement) return;
+      lockedRectDirty = false;
+      const rect = lockedElement.getBoundingClientRect();
+      target.x = rect.left - pad;
+      target.y = rect.top - pad;
+      target.w = rect.width + pad * 2;
+      target.h = rect.height + pad * 2;
+      // follow the element's own corner, offset by the padding, so a pill
+      // stays a pill and a rounded rect gets a concentric outline
+      target.r = Math.min(target.w, target.h) / 2;
+      const value = parseFloat(lockedRadiusRaw);
+      if (Number.isFinite(value)) {
+        const inner = lockedRadiusRaw.endsWith("%")
+          ? (value / 100) * Math.min(rect.width, rect.height)
+          : value;
+        target.r = Math.min(target.r, Math.max(6, inner) + pad);
+      }
     };
 
     const requestRender = () => {
@@ -58,16 +84,25 @@ export function ViewfinderCursor() {
         springs.y.value = current.y = event.clientY - idleSize / 2;
       }
 
-      const element = event.target instanceof Element ? event.target : null;
-      const interactive = element?.closest(INTERACTIVE_SELECTOR) ?? null;
-      const dragSurface = element?.closest(DRAG_SELECTOR) ?? null;
+      if (event.target !== lastEventTarget) {
+        lastEventTarget = event.target;
+        const element = event.target instanceof Element ? event.target : null;
+        const interactive = element?.closest(INTERACTIVE_SELECTOR) ?? null;
+        const dragSurface = element?.closest(DRAG_SELECTOR) ?? null;
 
-      if (interactive && !dragSurface) {
-        lockedElement = interactive;
-        setMode("lock");
-      } else {
-        lockedElement = null;
-        setMode(dragSurface ? "drag" : "idle");
+        if (interactive && !dragSurface) {
+          if (lockedElement !== interactive) {
+            lockedElement = interactive;
+            lockedRadiusRaw = getComputedStyle(interactive).borderTopLeftRadius;
+          }
+          lockedRectDirty = true;
+          setMode("lock");
+        } else {
+          lockedElement = null;
+          lockedRadiusRaw = "";
+          lockedRectDirty = false;
+          setMode(dragSurface ? "drag" : "idle");
+        }
       }
 
       if (!lockedElement) {
@@ -83,7 +118,10 @@ export function ViewfinderCursor() {
     const handleLeave = () => {
       visible = false;
       root.style.opacity = "0";
-      cancelAnimationFrame(frame); frame = 0; lockedElement = null;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      lockedElement = null;
+      lastEventTarget = null;
     };
 
     const handleDown = () => root.classList.add("is-pressed");
@@ -92,21 +130,8 @@ export function ViewfinderCursor() {
     const tick = () => {
       frame = 0;
       if (!visible || document.hidden) return;
-      if (lockedElement) {
-        const rect = lockedElement.getBoundingClientRect();
-        target.x = rect.left - pad;
-        target.y = rect.top - pad;
-        target.w = rect.width + pad * 2;
-        target.h = rect.height + pad * 2;
-        // follow the element's own corner, offset by the padding, so a pill
-        // stays a pill and a rounded rect gets a concentric outline
-        target.r = Math.min(target.w, target.h) / 2;
-        const raw = getComputedStyle(lockedElement).borderTopLeftRadius;
-        const value = parseFloat(raw);
-        if (Number.isFinite(value)) {
-          const inner = raw.endsWith("%") ? (value / 100) * Math.min(rect.width, rect.height) : value;
-          target.r = Math.min(target.r, Math.max(6, inner) + pad);
-        }
+      if (lockedElement && lockedRectDirty) {
+        syncLockedTarget();
       }
 
       // size, position and radius all ease together, so shape changes are smooth
@@ -118,13 +143,29 @@ export function ViewfinderCursor() {
       current.r = springs.r.update(target.r, now);
 
       root.style.transform = `translate3d(${current.x}px, ${current.y}px, 0)`;
-      root.style.width = `${current.w}px`;
-      root.style.height = `${current.h}px`;
-      root.style.borderRadius = `${Math.min(current.r, Math.min(current.w, current.h) / 2)}px`;
+      if (Math.abs(current.w - lastW) > 0.02) {
+        root.style.width = `${current.w}px`;
+        lastW = current.w;
+      }
+      if (Math.abs(current.h - lastH) > 0.02) {
+        root.style.height = `${current.h}px`;
+        lastH = current.h;
+      }
+      const clampedR = Math.min(current.r, Math.min(current.w, current.h) / 2);
+      if (Math.abs(clampedR - lastR) > 0.02) {
+        root.style.borderRadius = `${clampedR}px`;
+        lastR = clampedR;
+      }
       const unsettled = Math.abs(target.x - current.x) + Math.abs(target.y - current.y) + Math.abs(target.w - current.w) + Math.abs(target.h - current.h) + Math.abs(target.r - current.r) > 0.05;
       if (unsettled) requestRender();
     };
-    const onScroll = () => { if (lockedElement) requestRender(); };
+    const onScroll = () => {
+      lastEventTarget = null;
+      if (lockedElement) {
+        lockedRectDirty = true;
+        requestRender();
+      }
+    };
     const onVisibility = () => {
       if (document.hidden) { cancelAnimationFrame(frame); frame = 0; }
       else requestRender();

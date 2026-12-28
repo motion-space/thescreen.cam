@@ -253,10 +253,6 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
     const state: EditorState = createState(theme.dark, showcase.captionSample);
     warmPanel(30,theme.window,theme.dark?"rgba(0,0,0,0.62)":"rgba(28,30,60,0.16)",150,60,COMP.w,COMP.h);
     warmPanel(30,theme.window,theme.dark?"rgba(0,0,0,0.35)":"rgba(28,30,60,0.08)",28,10,COMP.w,COMP.h);
-    warmPanel(14,theme.window,theme.dark?"rgba(0,0,0,0.55)":"rgba(30,30,60,0.18)",60,24);
-    const shotPadding=state.shotFrame.padding*320;
-    const shotScale=Math.min((SHOT.w-320-72)/(1280+shotPadding*2),(SHOT.h-104-72)/(800+shotPadding*2));
-    { const shade=shotShadow(state.shotFrame,shotScale); warmShadow(state.shotFrame.radius*120*shotScale,shade.blur,CW*shotScale,CH*shotScale); }
     const libraryReveal = new SpringValue(state.mediaLibraryReveal, SPRINGS.effect);
     // Keep the shared effect spring's shape, with a 250ms settling time.
     const libraryClockRate = springSettle(SPRINGS.effect) / .25;
@@ -287,7 +283,9 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
     const editorLayer = new EditorLayer();
     const screenshotLayer = new ScreenshotLayer();
     const mediaLibrary = new MediaLibraryLayer();
-    const stopWarmup = warmRecordedApp();
+    let stopWarmup = () => {};
+    let stopCaptionWarmup = () => {};
+    let stopKeyWarmup = () => {};
 
 
     if (import.meta.env.DEV) (window as Window & { __pv?: Preview }).__pv = preview;
@@ -335,6 +333,10 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
     const holdX = new SpringValue(0, SPRINGS.camera);
     const holdY = new SpringValue(0, SPRINGS.camera);
     let holdActive = false;
+    let lastOverviewOpacity = -1;
+    let lastOverviewVisible = false;
+    let lastZoomHintVisible = false;
+    let lastZoomHintY = Number.NaN;
     const isOverview = () => (progress >= .12 && progress <= .16) || progress >= .99062;
     // Use the same camera spring and final motion-blur pass as the scroll zoom.
     const updateMagnify = (now = performance.now()) => {
@@ -364,18 +366,37 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       if (overviewRef.current) {
         const title = Math.max(Math.min(clamp((progress - .085) / .03), 1 - clamp((progress - .158) / .015)), clamp((progress - .96875) / .015625));
         const opacity = title * (1 - clamp((holdScale.value - 1) * 4));
-        overviewRef.current.style.opacity = String(opacity);
-        overviewRef.current.style.visibility = opacity > 0 ? "visible" : "hidden";
+        const shown = opacity > 0;
+        if (Math.abs(opacity - lastOverviewOpacity) > 1e-4) {
+          overviewRef.current.style.opacity = String(opacity);
+          lastOverviewOpacity = opacity;
+        }
+        if (shown !== lastOverviewVisible) {
+          overviewRef.current.style.visibility = shown ? "visible" : "hidden";
+          lastOverviewVisible = shown;
+        }
       }
       if (zoomHintRef.current) {
-        zoomHintRef.current.style.visibility = eligible && !holdActive ? "visible" : "hidden";
-        zoomHintRef.current.style.top = `${bottom + 16}px`;
+        const hintShown = eligible && !holdActive;
+        if (hintShown !== lastZoomHintVisible) {
+          zoomHintRef.current.style.visibility = hintShown ? "visible" : "hidden";
+          lastZoomHintVisible = hintShown;
+        }
+        if (hintShown) {
+          const hintY = bottom + 16;
+          if (Math.abs(hintY - lastZoomHintY) > 0.05) {
+            zoomHintRef.current.style.transform = `translate3d(0,${hintY}px,0)`;
+            lastZoomHintY = hintY;
+          }
+        }
       }
       return changed;
     };
     let lastProgress = -1;
     let railMetrics: Array<{ x: number; width: number }> = [];
     let railPill = { x: 0, width: 0 };
+    let lastRailX = Number.NaN;
+    let lastRailWidth = Number.NaN;
     let railDrag: { pointerId: number; fraction: number; left: number; pageTop: number; span: number } | null = null;
     let railSuppressClick = false;
     let railForeground: HTMLElement[] = [];
@@ -391,12 +412,16 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       const t = clamp((p - stops[i]) / (stops[i + 1] - stops[i]));
       const a = railMetrics[i], b = railMetrics[i + 1];
       const x = lerp(a.x, b.x, t), width = lerp(a.width, b.width, t);
-      indicator.style.transform = `translate3d(${x}px,0,0)`;
+      if (Math.abs(x - lastRailX) > 0.02) {
+        indicator.style.transform = `translate3d(${x}px,0,0)`;
+        lastRailX = x;
+      }
       railPill = { x, width };
       const fill = railIndicatorFillRef.current;
-      if (fill) {
+      if (fill && Math.abs(width - lastRailWidth) > 0.05) {
         fill.style.width = `${width}px`;
         fill.style.transformOrigin = `${width / 2}px 15px`;
+        lastRailWidth = width;
       }
       if (railDrag) railForeground.forEach((label, i) => {
         const item = railMetrics[i];
@@ -411,6 +436,19 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
     let visible = true;
     let raf = 0;
     let drag: Hit | null = null;
+    let cardMetrics: Array<{ right: number; top: number; width: number }> = [];
+    const cardDy = new Float64Array(CHAPTERS.length);
+
+    const measureCards = () => {
+      cardMetrics = cardRefs.current.map((el) => {
+        if (!el) return { right: 0, top: 0, width: 0 };
+        return {
+          right: el.offsetLeft + el.offsetWidth,
+          top: el.offsetTop,
+          width: el.offsetWidth,
+        };
+      });
+    };
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -424,16 +462,72 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       editorDensity = Math.max(...KEYS.map(key => Math.min(1.6, fit(key.rect, areaRect(key.area, W, H)).z))) * dpr;
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
+      blurGL?.warm(canvas.width, canvas.height, false);
+      measureCards();
       lastCam = null;
       invalidate();
     };
     resize();
-    if (preview.canCompose) blurGL?.prepareEditor(editorLayer.prepare(ui, state, handlers, editorDensity));
-    screenshotLayer.draw(ui,state,handlers,editorDensity,true);
-    const captionDensity=Math.max(...[.49,.58,...KEYS.filter(k=>k.p>=.49&&k.p<=.58).map(k=>k.p)].map(p=>sceneCameraAt(p,W,H).z*dpr));
-    const stopCaptionWarmup=warmCaptions(state,captionDensity);
-    const keyDensity=Math.max(...[.6,.685,...KEYS.filter(k=>k.p>=.6&&k.p<=.685).map(k=>k.p)].map(p=>sceneCameraAt(p,W,H).z*dpr));
-    const stopKeyWarmup=warmKeySprites(COMP,keyDensity);
+    // Yield initial mount immediately so Hero paints its first frames without
+    // blocking on offscreen chapters; warm caches across frame-spaced idle slices.
+    let warmupStopped = false;
+    let warmupRaf = 0;
+    let warmupIdle = 0;
+    const warmupSteps: Array<() => void> = [
+      () => blurGL?.warmLevels(canvas.width, canvas.height),
+      () => {
+        const prepared = editorLayer.prepareStage("shell", ui, state, handlers, editorDensity);
+        if (preview.canCompose) blurGL?.prepareEditor({ editor: prepared.editor });
+      },
+      () => {
+        const prepared = editorLayer.prepareStage("timeline", ui, state, handlers, editorDensity);
+        if (preview.canCompose) blurGL?.prepareEditor({ editor: prepared.editor, labels: prepared.labels });
+      },
+      () => {
+        const prepared = editorLayer.prepareStage("extras", ui, state, handlers, editorDensity);
+        if (preview.canCompose) blurGL?.prepareEditor(prepared);
+      },
+      () => {
+        warmPanel(14, theme.window, theme.dark ? "rgba(0,0,0,0.55)" : "rgba(30,30,60,0.18)", 60, 24);
+        const shotPadding = state.shotFrame.padding * 320;
+        const shotScale = Math.min((SHOT.w - 320 - 72) / (1280 + shotPadding * 2), (SHOT.h - 104 - 72) / (800 + shotPadding * 2));
+        const shade = shotShadow(state.shotFrame, shotScale);
+        warmShadow(state.shotFrame.radius * 120 * shotScale, shade.blur, CW * shotScale, CH * shotScale);
+      },
+      () => screenshotLayer.draw(ui, state, handlers, editorDensity, true),
+      () => preview.warm(CHAPTERS[1]?.scrub[0] ? tourTimeAt(CHAPTERS[1].scrub[0]) : state.time),
+      () => {
+        stopWarmup = warmRecordedApp();
+        const captionDensity = Math.max(...[.49, .58, ...KEYS.filter(k => k.p >= .49 && k.p <= .58).map(k => k.p)].map(p => sceneCameraAt(p, W, H).z * dpr));
+        stopCaptionWarmup = warmCaptions(state, captionDensity);
+        const keyDensity = Math.max(...[.6, .685, ...KEYS.filter(k => k.p >= .6 && k.p <= .685).map(k => k.p)].map(p => sceneCameraAt(p, W, H).z * dpr));
+        stopKeyWarmup = warmKeySprites(COMP, keyDensity);
+      },
+    ];
+    const scheduleNextWarmup = () => {
+      if (warmupStopped || !warmupSteps.length) return;
+      warmupRaf = requestAnimationFrame(() => {
+        warmupRaf = 0;
+        if (warmupStopped || !warmupSteps.length) return;
+        const runSlice = () => {
+          warmupIdle = 0;
+          if (warmupStopped || !warmupSteps.length) return;
+          warmupSteps.shift()!();
+          scheduleNextWarmup();
+        };
+        if (typeof requestIdleCallback === "function") {
+          warmupIdle = requestIdleCallback(runSlice, { timeout: 300 });
+        } else {
+          runSlice();
+        }
+      });
+    };
+    warmupRaf = requestAnimationFrame(() => {
+      warmupRaf = requestAnimationFrame(() => {
+        warmupRaf = 0;
+        scheduleNextWarmup();
+      });
+    });
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
@@ -498,37 +592,59 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       state.annotate = clamp((p - 0.936) / 0.045);
     };
 
+    let lastHeroK = -1;
+    let lastOverviewK = -1;
+    const lastCardK = new Float64Array(CHAPTERS.length).fill(-1);
+    let lastRailK = -1;
+
     const updateOverlay = (p: number) => {
       const hero = heroRef.current;
       if (hero) {
         const k = clamp((p - 0.012) / 0.05);
-        hero.style.opacity = String(1 - k);
-        hero.style.transform = `translate3d(0, ${-k * 12}vh, 0)`;
-        hero.style.visibility = k >= 1 ? "hidden" : "visible";
+        if (k !== lastHeroK) {
+          lastHeroK = k;
+          hero.style.opacity = String(1 - k);
+          hero.style.transform = `translate3d(0, ${-k * 12}vh, 0)`;
+          hero.style.visibility = k >= 1 ? "hidden" : "visible";
+        }
       }
       const overview = overviewRef.current;
       if (overview) {
         const a = Math.min(clamp((p - 0.085) / 0.03), 1 - clamp((p - 0.158) / 0.015));
         const b = Math.min(clamp((p - 0.985) / 0.015), 1);
         const k = Math.max(a, b);
-        overview.style.opacity = String(k);
-        overview.style.transform = `translate3d(0, ${(1 - k) * 3}vh, 0)`;
-        overview.style.visibility = k <= 0 ? "hidden" : "visible";
+        if (k !== lastOverviewK) {
+          lastOverviewK = k;
+          overview.style.opacity = String(k);
+          overview.style.transform = `translate3d(0, ${(1 - k) * 3}vh, 0)`;
+          overview.style.visibility = k <= 0 ? "hidden" : "visible";
+          lastOverviewOpacity = k;
+          lastOverviewVisible = k > 0;
+        }
       }
-      CHAPTERS.forEach((ch, i) => {
+      for (let i = 0; i < CHAPTERS.length; i += 1) {
+        const ch = CHAPTERS[i];
         const el = cardRefs.current[i];
-        if (!el) return;
+        if (!el) continue;
         const k = Math.min(clamp((p - ch.from) / 0.018), 1 - clamp((p - (ch.to - 0.014)) / 0.014));
-        el.style.opacity = String(k);
-        el.style.transform = `translate3d(0, ${(1 - k) * 24}px, 0)`;
-        el.style.visibility = k <= 0 ? "hidden" : "visible";
-      });
+        const dy = (1 - k) * 24;
+        cardDy[i] = dy;
+        if (k !== lastCardK[i]) {
+          lastCardK[i] = k;
+          el.style.opacity = String(k);
+          el.style.transform = `translate3d(0, ${dy}px, 0)`;
+          el.style.visibility = k <= 0 ? "hidden" : "visible";
+        }
+      }
       const rail = railRef.current;
       if (rail) {
         const k = Math.min(clamp((p - 0.16) / 0.02), 1 - clamp((p - 0.97375) / 0.0125));
-        rail.style.opacity = String(k);
-        rail.style.visibility = k <= 0 ? "hidden" : "visible";
-        updateRail(p);
+        if (k !== lastRailK) {
+          lastRailK = k;
+          rail.style.opacity = String(k);
+          rail.style.visibility = k <= 0 ? "hidden" : "visible";
+        }
+        if (k > 0 || railDrag) updateRail(p);
       }
     };
 
@@ -590,6 +706,22 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
     const railObserver = new ResizeObserver(measureRail);
     if (railRef.current) railObserver.observe(railRef.current);
     measureRail();
+    // Pre-compile the rail's masked backdrop-filter GPU pipelines on mount
+    // before scrolling starts so p = 0.16 activates with zero shader stall.
+    let railWarmRaf1 = 0;
+    let railWarmRaf2 = 0;
+    if (rail) {
+      rail.style.opacity = "0.002";
+      rail.style.visibility = "visible";
+      railWarmRaf1 = requestAnimationFrame(() => {
+        railWarmRaf2 = requestAnimationFrame(() => {
+          if (lastRailK <= 0 && !railDrag) {
+            rail.style.opacity = "0";
+            rail.style.visibility = "hidden";
+          }
+        });
+      });
+    }
 
     const drawGrid = (cam: Cam) => {
       let step = 40 * cam.z;
@@ -615,14 +747,13 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       const dt = Math.min(.1, (now - lastFrameAt) / 1000);
       lastFrameAt = now;
       progress = readProgress(bounds);
-      canvasBounds = canvas.getBoundingClientRect();
-      // Read layout before overlay and hit-region writes. Reading chapter
-      // bounds in render() forced style/layout after those writes every frame.
+      const stickyTop = Math.max(0, Math.min(bounds.top, bounds.bottom - H));
+      canvasBounds = new DOMRect(bounds.left, stickyTop, W, H);
       const cardIndex = CHAPTERS.findIndex(ch => progress >= ch.from && progress < ch.to);
-      const card = cardRefs.current[cardIndex >= 0 ? cardIndex : progress >= CHAPTERS[CHAPTERS.length - 1].to ? CHAPTERS.length - 1 : 0];
-      if (card) {
-        const rect = card.getBoundingClientRect();
-        if (rect.width > 0) textEdge = W < 900 ? H - rect.top : rect.right;
+      const resolvedCardIdx = cardIndex >= 0 ? cardIndex : progress >= CHAPTERS[CHAPTERS.length - 1].to ? CHAPTERS.length - 1 : 0;
+      const metric = cardMetrics[resolvedCardIdx];
+      if (metric && metric.width > 0) {
+        textEdge = W < 900 ? H - (metric.top + cardDy[resolvedCardIdx]) : metric.right;
       }
       // Finish only the overview assembly/exit. Chapter playback remains fully
       // scroll-driven; user input interrupts immediately without locking scroll.
@@ -676,6 +807,8 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       if (visible && !document.hidden) raf = requestAnimationFrame(frame);
     };
 
+    const hitBoxState = new WeakMap<HTMLDivElement, { shown: boolean; x: number; y: number; w: number; h: number }>();
+
     const render = () => {
       const base = sceneCameraAt(progress, W, H);
       const cam = { ...base, z: base.z * holdScale.value,
@@ -685,18 +818,30 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       // presentation canvases never intercept page selection or context menus.
       const placeHitRegion = (el: HTMLDivElement | null, rect: Rect, shown: boolean) => {
         if (!el) return;
-        el.style.display = shown ? "block" : "none";
+        let prev = hitBoxState.get(el);
+        if (!prev) {
+          prev = { shown: !shown, x: Number.NaN, y: Number.NaN, w: Number.NaN, h: Number.NaN };
+          hitBoxState.set(el, prev);
+        }
+        if (prev.shown !== shown) {
+          el.style.visibility = shown ? "visible" : "hidden";
+          prev.shown = shown;
+        }
         if (!shown) return;
-        el.style.left = `${cam.sx + (rect.x - cam.wx) * cam.z}px`;
-        el.style.top = `${cam.sy + (rect.y - cam.wy) * cam.z}px`;
-        el.style.width = `${rect.w * cam.z}px`;
-        el.style.height = `${rect.h * cam.z}px`;
+        const x = cam.sx + (rect.x - cam.wx) * cam.z;
+        const y = cam.sy + (rect.y - cam.wy) * cam.z;
+        const w = Math.max(0, rect.w * cam.z);
+        const h = Math.max(0, rect.h * cam.z);
+        if (Math.abs(x - prev.x) > 0.1 || Math.abs(y - prev.y) > 0.1 || Math.abs(w - prev.w) > 0.1 || Math.abs(h - prev.h) > 0.1) {
+          el.style.transform = `translate3d(${x}px,${y}px,0) scale(${w},${h})`;
+          prev.x = x; prev.y = y; prev.w = w; prev.h = h;
+        }
       };
       placeHitRegion(editorHitRef.current, state.chrome < 1 ? previewPlacement(state.mediaLibraryWidth * state.mediaLibraryReveal, state.chrome).rect : { x: 0, y: 0, w: EW, h: EH }, true);
       placeHitRegion(shotHitRef.current, SHOT, state.shot > .001);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      if (state.chrome < 1 || !preview.canCompose) drawGrid(cam);
+      if (!preview.canCompose) drawGrid(cam);
 
       ctx.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (cam.sx - cam.wx * cam.z), dpr * (cam.sy - cam.wy * cam.z));
       hits.clear();
@@ -981,6 +1126,8 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       window.removeEventListener("blur", releaseZoom);
       desktopZoom.removeEventListener("change", releaseZoom);
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(railWarmRaf1);
+      cancelAnimationFrame(railWarmRaf2);
       io.disconnect();
       ro.disconnect();
       railObserver.disconnect();
@@ -994,6 +1141,9 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       window.removeEventListener("blur", onRailBlur);
       stopTheme();
       stopCameraPlayback();
+      warmupStopped = true;
+      cancelAnimationFrame(warmupRaf);
+      if (warmupIdle && typeof cancelIdleCallback === "function") cancelIdleCallback(warmupIdle);
       blurGL?.canvas.remove();
       stopCaptionWarmup();
       preview.dispose();
@@ -1042,10 +1192,10 @@ export function Experience({ copy, currentPath = "/", headerCopy, languageLabel,
       <div className="sticky top-0 h-[100svh] overflow-hidden">
         <canvas ref={canvasRef} className="xp-canvas pointer-events-none absolute inset-0 h-full w-full" aria-label={showcase.title} />
         <div ref={interactionRef} className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <div ref={editorHitRef} className="pointer-events-auto absolute" />
-          <div ref={shotHitRef} className="pointer-events-auto absolute" style={{ display: "none" }} />
+          <div ref={editorHitRef} className="pointer-events-auto absolute left-0 top-0 h-px w-px origin-top-left" />
+          <div ref={shotHitRef} className="pointer-events-auto absolute left-0 top-0 h-px w-px origin-top-left" style={{ visibility: "hidden" }} />
         </div>
-        <div ref={zoomHintRef} className="xp-zoom-hint pointer-events-none absolute inset-x-0 flex items-center justify-center gap-2 text-sm text-muted-foreground" style={{ visibility: "hidden" }}>
+        <div ref={zoomHintRef} className="xp-zoom-hint pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center gap-2 text-sm text-muted-foreground" style={{ visibility: "hidden" }}>
           <kbd ref={zoomKeyRef}>⌘</kbd><span>{showcase.toggleZoom}</span>
         </div>
 

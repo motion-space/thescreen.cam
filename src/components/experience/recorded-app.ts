@@ -705,6 +705,9 @@ function paintCachedLayer(ctx: CanvasRenderingContext2D, key: string, bounds: Bo
       paint(c);
       layer = { canvas, pixels: canvas.width*canvas.height, scale };
       pool.set(id,layer); if(tiled)highPixels+=layer.pixels;else spritePixels+=layer.pixels;
+      if (warmingSprites && typeof createImageBitmap === "function") {
+        void createImageBitmap(canvas, 0, 0, 1, 1).then((b) => b.close(), () => {});
+      }
       recordRenderCost("app-sprite",started,{key,scale,x,y,width:canvas.width,height:canvas.height});
     } else { pool.delete(id); pool.set(id,layer); }
     ctx.drawImage(layer.canvas,pad*scale,pad*scale,w*scale,h*scale,x,y,w,h);
@@ -806,35 +809,47 @@ function drawComment(ctx: CanvasRenderingContext2D, t: number) {
   }
 }
 
+let warmingSprites = false;
+
 /** Rasterise the first-use detail scales and lens tiles while the page is idle. */
 export function warmRecordedApp() {
-  let stopped=false, idle=0;
-  const scratch=document.createElement("canvas");
-  const jobs: Array<()=>void> = [];
-  const context=(scale:number,x:number,y:number,w:number,h:number)=>{
-    scratch.width=Math.ceil(w*scale);scratch.height=Math.ceil(h*scale);
-    const c=scratch.getContext("2d")!;c.setTransform(scale,0,0,scale,-x*scale,-y*scale);return c;
+  let stopped = false, idle = 0;
+  const scratch = document.createElement("canvas");
+  scratch.width = scratch.height = 1;
+  const c = scratch.getContext("2d")!;
+  const jobs: Array<() => void> = [];
+  const context = (scale: number, x: number, y: number, w: number, h: number) => {
+    c.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
+    appViewports.set(c, { x: 0, y: 0, w: Math.ceil(w * scale), h: Math.ceil(h * scale) });
+    return c;
   };
-  jobs.push(()=>drawRecordedApp(context(1,0,0,CW,CH),8));
-  for (const scale of [2, 4]) jobs.push(() => drawRecordedApp(context(scale, 0, 0, CW, CH), 19.4));
-  for(const scale of [1,2,4]) for(const focused of [false,true]) jobs.push(()=>{
-    const bounds={x:DETAIL.x-60,y:DETAIL.y-60,w:DETAIL.w+120,h:DETAIL.h+120};
-    paintCachedLayer(context(scale,bounds.x,bounds.y,bounds.w,bounds.h),`detail:${appThemeKey()}:${focused}`,bounds,c=>paintDetail(c,focused?T.focusComment+0.1:19.2,false,true));
+  jobs.push(() => drawRecordedAppVisible(context(1, 0, 0, CW, CH), 8));
+  for (const scale of [2, 4]) jobs.push(() => drawRecordedAppVisible(context(scale, 0, 0, CW, CH), 19.4));
+  for (const scale of [1, 2, 4]) for (const focused of [false, true]) jobs.push(() => {
+    const bounds = { x: DETAIL.x - 60, y: DETAIL.y - 60, w: DETAIL.w + 120, h: DETAIL.h + 120 };
+    paintCachedLayer(context(scale, bounds.x, bounds.y, bounds.w, bounds.h), `detail:${appThemeKey()}:${focused}`, bounds, (ctx) => paintDetail(ctx, focused ? T.focusComment + 0.1 : 19.2, false, true));
   });
-  for(const y of [0,1,2])for(const x of [3,4])jobs.push(()=>{
-    paintCachedLayer(context(8,x*TILE,y*TILE,TILE,TILE),`detail:${appThemeKey()}:false`,{x:DETAIL.x-60,y:DETAIL.y-60,w:DETAIL.w+120,h:DETAIL.h+120},c=>paintDetail(c,19.2,false,true));
+  for (const y of [0, 1, 2]) for (const x of [3, 4]) jobs.push(() => {
+    paintCachedLayer(context(8, x * TILE, y * TILE, TILE, TILE), `detail:${appThemeKey()}:false`, { x: DETAIL.x - 60, y: DETAIL.y - 60, w: DETAIL.w + 120, h: DETAIL.h + 120 }, (ctx) => paintDetail(ctx, 19.2, false, true));
   });
-  const next=()=>{
-    if(stopped || !jobs.length){scratch.width=scratch.height=1;return;}
-    idle=requestIdleCallback(async()=>{
-      if(stopped)return;
-      jobs.shift()!();
-      try { const bitmap=await createImageBitmap(scratch);bitmap.close(); } catch {}
+  const next = () => {
+    if (stopped || !jobs.length) {
+      appViewports.delete(c);
+      return;
+    }
+    idle = requestIdleCallback(() => {
+      if (stopped) return;
+      warmingSprites = true;
+      try { jobs.shift()!(); } finally { warmingSprites = false; }
       next();
     });
   };
-  if(typeof requestIdleCallback==="function" && typeof createImageBitmap==="function")next();
-  return()=>{stopped=true;if(idle)cancelIdleCallback(idle);scratch.width=scratch.height=1;};
+  if (typeof requestIdleCallback === "function") next();
+  return () => {
+    stopped = true;
+    if (idle) cancelIdleCallback(idle);
+    appViewports.delete(c);
+  };
 }
 
 export function disposeRecordedAppCaches() {

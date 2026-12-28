@@ -747,7 +747,7 @@ export function drawEditor(ui: UI, state: EditorState, h: EditorHandlers, static
       ctx.strokeStyle = t.separator;
       ctx.lineWidth = 1;
       ctx.stroke();
-      if (!staticOnly || id !== "tp-play") icon(ctx, name, cx + (name === "play" ? 1 : 0), cy, size, disabled ? t.text3 : t.text, 2);
+      if (!staticOnly) icon(ctx, name, cx + (name === "play" ? 1 : 0), cy, size, disabled ? t.text3 : t.text, 2);
       if (!disabled) ui.hits.add({ id, x: cx - r, y: cy - r, w: r * 2, h: r * 2, cursor: "pointer", onDown });
     };
     btn("tp-back", 674, "rotate-ccw", 14, 16, () => {
@@ -917,7 +917,21 @@ export function drawEditorDynamic(ui: UI, state: EditorState, h: EditorHandlers,
   if (tA > 0) {
     ctx.save(); ctx.globalAlpha = tA; ctx.translate(0, (1 - tA) * 20);
     drawTransportControls(ui, state, h);
-    icon(ctx, state.playing ? "pause" : "play", state.playing ? 720 : 721, TRANSPORT_Y + 28, 16, h.scrollControlled ? t.text3 : t.text, 2);
+    const transportIconColor = h.scrollControlled ? t.text3 : t.text;
+    icon(ctx, "rotate-ccw", 674, TRANSPORT_Y + 28, 14, transportIconColor, 2);
+    icon(ctx, state.playing ? "pause" : "play", state.playing ? 720 : 721, TRANSPORT_Y + 28, 16, transportIconColor, 2);
+    icon(ctx, "rotate-cw", 766, TRANSPORT_Y + 28, 14, transportIconColor, 2);
+    if (!h.scrollControlled) {
+      ui.hits.add({ id: "tp-back", x: 674 - 16, y: TRANSPORT_Y + 28 - 16, w: 32, h: 32, cursor: "pointer", onDown: () => { state.time = Math.max(0, state.time - 5); h.touch(); } });
+      ui.hits.add({ id: "tp-play", x: 720 - 19, y: TRANSPORT_Y + 28 - 19, w: 38, h: 38, cursor: "pointer", onDown: () => { state.playing = !state.playing; h.touch(); } });
+      ui.hits.add({ id: "tp-fwd", x: 766 - 16, y: TRANSPORT_Y + 28 - 16, w: 32, h: 32, cursor: "pointer", onDown: () => { state.time = Math.min(DURATION, state.time + 5); h.touch(); } });
+      const scrub = (p: { x: number }) => {
+        state.time = xToTime(p.x, state.timelineScale, state.timelineOffset);
+        state.playing = false;
+        h.touch();
+      };
+      ui.hits.add({ id: "tl-scrub", x: TL_X0 - 8, y: TIMELINE_Y, w: TL_X1 - TL_X0 + 16, h: EH - TIMELINE_Y, cursor: "text", onDown: scrub, onDrag: scrub });
+    }
     text(ctx, `${fmt(state.time)} / ${fmt(DURATION)}`, 18, TRANSPORT_Y + 28.5, { size: 12, weight: 600, color: t.accent, family: MONO });
     ctx.restore();
   }

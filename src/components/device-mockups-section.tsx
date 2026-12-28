@@ -34,8 +34,37 @@ const IPHONE = {
   chrome: "/mockups/assets/iphone-18-series/iphone-18-pro/black.png",
 };
 
+const MOCKUP_IMAGE_SOURCES = [
+  STUDIO.base,
+  MACBOOK.base,
+  MACBOOK.notch.src,
+  MACBOOK.bottom.src,
+  IPHONE.chrome,
+];
+
+let mockupImagesPreloaded = false;
+function preloadMockupImages() {
+  if (mockupImagesPreloaded || typeof window === "undefined") return;
+  mockupImagesPreloaded = true;
+  for (const src of MOCKUP_IMAGE_SOURCES) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+    void img.decode?.().catch(() => {});
+  }
+}
+
 type Screen = { x: number; y: number; w: number; h: number; r: number; rb: number };
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+const screenStyle = (screen: Screen, canvas: { w: number; h: number }) => ({
+  left: pct(screen.x, canvas.w),
+  top: pct(screen.y, canvas.h),
+  width: pct(screen.w, canvas.w),
+  height: pct(screen.h, canvas.h),
+  borderRadius: `${(screen.r / screen.w) * 100}% / ${(screen.r / screen.h) * 100}%`,
+  borderBottomLeftRadius: screen.rb ? undefined : 0,
+  borderBottomRightRadius: screen.rb ? undefined : 0,
+});
 
 /** A live export frame drawn into a device screen. */
 function ScreenCanvas({ screen, canvas, portrait, time }: { screen: Screen; canvas: { w: number; h: number }; portrait: boolean; time: number }) {
@@ -111,15 +140,7 @@ function ScreenCanvas({ screen, canvas, portrait, time }: { screen: Screen; canv
       ref={ref}
       aria-hidden="true"
       className="absolute"
-      style={{
-        left: pct(screen.x, canvas.w),
-        top: pct(screen.y, canvas.h),
-        width: pct(screen.w, canvas.w),
-        height: pct(screen.h, canvas.h),
-        borderRadius: `${(screen.r / screen.w) * 100}% / ${(screen.r / screen.h) * 100}%`,
-        borderBottomLeftRadius: screen.rb ? undefined : 0,
-        borderBottomRightRadius: screen.rb ? undefined : 0,
-      }}
+      style={screenStyle(screen, canvas)}
     />
   );
 }
@@ -127,7 +148,9 @@ function ScreenCanvas({ screen, canvas, portrait, time }: { screen: Screen; canv
 function StudioDisplay({ label }: { label: string }) {
   return (
     <div role="img" aria-label={label} className="relative w-full" style={{ aspectRatio: `${STUDIO.canvas.w} / ${STUDIO.canvas.h}` }}>
-      <img src={STUDIO.base} alt="" className="absolute inset-0 h-full w-full drop-shadow-[0_40px_60px_rgba(0,0,0,0.28)]" draggable={false} />
+      <div className="pointer-events-none absolute inset-0 will-change-transform drop-shadow-[0_40px_60px_rgba(0,0,0,0.28)]" data-device-shell>
+        <img src={STUDIO.base} alt="" decoding="async" className="absolute inset-0 h-full w-full" draggable={false} />
+      </div>
       <ScreenCanvas screen={STUDIO.screen} canvas={STUDIO.canvas} portrait={false} time={17.2} />
     </div>
   );
@@ -143,11 +166,12 @@ function MacBook({ label }: { label: string }) {
       {/* The opaque shell already contains the screen's alpha silhouette.
           Keep its identical shadow separate from the live screen so a new
           canvas frame does not invalidate a large drop-shadow filter. */}
-      <div className="pointer-events-none absolute inset-0 drop-shadow-[0_30px_50px_rgba(0,0,0,0.32)]" data-device-shell>
-        <img src={MACBOOK.base} alt="" className="absolute left-0 top-0 w-full" draggable={false} />
+      <div className="pointer-events-none absolute inset-0 will-change-transform drop-shadow-[0_30px_50px_rgba(0,0,0,0.32)]" data-device-shell>
+        <img src={MACBOOK.base} alt="" decoding="async" className="absolute left-0 top-0 w-full" draggable={false} />
         <img
           src={b.src}
           alt=""
+          decoding="async"
           className="absolute max-w-none"
           draggable={false}
           style={{ left: pct(b.x * k, c.w), top: pct(b.y * k, c.h), width: pct(b.w * k, c.w), height: pct(b.h * k, c.h) }}
@@ -157,6 +181,7 @@ function MacBook({ label }: { label: string }) {
       <img
         src={n.src}
         alt=""
+        decoding="async"
         className="absolute"
         draggable={false}
         style={{ left: pct(n.x * k, c.w), top: pct(n.y * k, c.h), width: pct(n.w * k, c.w), height: pct(n.h * k, c.h) }}
@@ -168,14 +193,19 @@ function MacBook({ label }: { label: string }) {
 function IPhone({ label }: { label: string }) {
   return (
     <div role="img" aria-label={label} className="relative w-full" style={{ aspectRatio: `${IPHONE.canvas.w} / ${IPHONE.canvas.h}` }}>
+      {/* Isolate the static silhouette + drop-shadow from the 60fps screen canvas. */}
+      <div className="pointer-events-none absolute inset-0 will-change-transform drop-shadow-[0_26px_40px_rgba(0,0,0,0.35)]" data-device-shell>
+        <div className="absolute bg-black" style={screenStyle(IPHONE.screen, IPHONE.canvas)} />
+        <img src={IPHONE.chrome} alt="" decoding="async" className="absolute inset-0 h-full w-full" draggable={false} />
+      </div>
       <ScreenCanvas screen={IPHONE.screen} canvas={IPHONE.canvas} portrait time={17.6} />
-      <img src={IPHONE.chrome} alt="" className="absolute inset-0 h-full w-full" draggable={false} />
+      <img src={IPHONE.chrome} alt="" decoding="async" className="pointer-events-none absolute inset-0 h-full w-full" draggable={false} />
     </div>
   );
 }
 
-const rise = (delay: number) => ({
-  initial: { opacity: 0, y: 48 },
+const rise = (delay: number, prepaint = false) => ({
+  initial: { opacity: prepaint ? 0.001 : 0, y: 48 },
   whileInView: { opacity: 1, y: 0 },
   viewport: { once: true, margin: "-12% 0px" },
   transition: { ...FRAMER_SPRING, delay },
@@ -188,6 +218,10 @@ const FORMAT_ICONS = [Maximize2, Aperture, Film];
  * (Studio Display, MacBook Pro, iPhone) with live screens.
  */
 export function DeviceMockupsSection({ copy }: { copy: DeviceMockupsCopy }) {
+  useEffect(() => {
+    preloadMockupImages();
+  }, []);
+
   return (
     <section id="export" className="mg-scene relative z-30 bg-background py-28 md:py-40">
       <div className="mx-auto w-full max-w-[1200px] px-6 md:px-10">
@@ -203,13 +237,13 @@ export function DeviceMockupsSection({ copy }: { copy: DeviceMockupsCopy }) {
 
         {/* devices: a display at the back, a MacBook and an iPhone in front */}
         <div className="relative mt-16 md:mt-24" style={{ aspectRatio: "1200 / 640" }}>
-          <motion.div {...rise(0.1)} className="absolute left-[16%] top-0 w-[60%]">
+          <motion.div {...rise(0.1, true)} className="absolute left-[16%] top-0 w-[60%] will-change-[transform,opacity]">
             <StudioDisplay label={copy.imageAlt.studioDisplay} />
           </motion.div>
-          <motion.div {...rise(0.22)} className="absolute bottom-[2%] right-0 w-[44%]">
+          <motion.div {...rise(0.22, true)} className="absolute bottom-[2%] right-0 w-[44%] will-change-[transform,opacity]">
             <MacBook label={copy.imageAlt.macBook} />
           </motion.div>
-          <motion.div {...rise(0.32)} className="absolute bottom-0 left-[4%] w-[13.5%] drop-shadow-[0_26px_40px_rgba(0,0,0,0.35)]">
+          <motion.div {...rise(0.32, true)} className="absolute bottom-0 left-[4%] w-[13.5%] will-change-[transform,opacity]">
             <IPhone label={copy.imageAlt.iPhone} />
           </motion.div>
         </div>

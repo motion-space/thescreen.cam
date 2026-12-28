@@ -411,15 +411,48 @@
   /* ================= Header ================= */
 
   .site-bar {
-    @apply fixed inset-x-0 top-0 z-[90] transition-[background-color,border-color] duration-300;
-    border-bottom: 1px solid transparent;
+    @apply fixed inset-x-0 top-0 z-[90];
   }
 
-  .site-bar.is-scrolled {
+  .site-bar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
     background: var(--bar);
-    border-bottom-color: var(--rule-soft);
+    border-bottom: 1px solid var(--rule-soft);
     -webkit-backdrop-filter: blur(18px) saturate(1.5);
     backdrop-filter: blur(18px) saturate(1.5);
+    opacity: 0;
+    will-change: opacity;
+    transition: opacity 300ms ease;
+  }
+
+  .site-bar[data-backdrop-warm]::before {
+    opacity: 0.002;
+    transition: none;
+  }
+
+  .site-bar[data-backdrop-warm]::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 2px;
+    height: 2px;
+    pointer-events: none;
+    opacity: 0.002;
+    background: #000;
+    clip-path: inset(0.2px round 1px);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    -webkit-mask-image: linear-gradient(#000, rgba(0, 0, 0, 0.5));
+    mask-image: linear-gradient(#000, rgba(0, 0, 0, 0.5));
+  }
+
+  .site-bar.is-scrolled::before {
+    opacity: 1;
   }
 
   .site-bar-inner {
@@ -2051,7 +2084,7 @@ html.vt-theme::view-transition-new(root) {
   height: 30px;
   pointer-events: none;
   will-change: transform;
-  contain: layout;
+  contain: layout style;
 }
 
 .xp-rail-indicator-fill {
@@ -2171,7 +2204,9 @@ h1, h2 {
 @media (max-width: 767px) {
   .site-bar.is-menu-open {
     background: var(--background);
-    border-bottom-color: transparent;
+  }
+  .site-bar.is-menu-open::before {
+    opacity: 0;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     transition-duration: 0s;

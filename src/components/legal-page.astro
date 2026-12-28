@@ -83,6 +83,6 @@ function getSegmentHref(segment: Exclude<RichTextSegment, string>) {
       </article>
     </main>
 
-    <Footer copy={t.footer} locale={locale} showProductLinks={false} client:load />
+    <Footer copy={t.footer} locale={locale} showProductLinks={false} client:visible={{ rootMargin: "600px" }} />
   </body>
 </html>
