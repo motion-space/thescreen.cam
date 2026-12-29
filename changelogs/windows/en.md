@@ -1,3 +1,40 @@
+# 1.1.6
+
+<!-- highlights
+- Fixed zoom and companion tracks drifting after timeline cuts or speed changes
+- Preserved natural voice pitch when exporting sped-up clips
+- Fixed 3D tilt frame crop and preview annotation selection alignment
+-->
+
+- Fixed zoom segments on the timeline drifting out of sync with the actual preview and exported video after trimming, splitting, deleting segments, or changing playback speed.
+- Camera, microphone, system audio, cursor, keyboard, annotation, and caption tracks (including word-level timing and cloud transcription) now stay aligned when you cut or change the speed of a recording.
+- Fixed zoom scale sliders, preview drag positioning, and switching from Auto to Manual zoom not taking effect or reverting on reload.
+- Sped-up and slowed-down clips now preserve natural audio pitch during MP4 export instead of sounding chipmunked or deepened, and split boundaries no longer double-trigger click sounds.
+- Fixed the 3D spatial tilt effect showing uncropped margins when frame crop is active, and aligned annotation selection handles and hit-testing on the preview canvas when stage padding or zoom is applied.
+
+# 1.1.5
+
+<!-- highlights
+- More reliable MP4 and GIF export saving
+- Better export failure diagnostics and sleep-safe hang detection
+-->
+
+- Exported MP4 and GIF files now retry briefly when antivirus software, Windows Search, or a sync app temporarily locks the destination file, preventing finished exports from failing at the last step.
+- Added more specific export failure diagnostics (sent only if you allow anonymous usage data) so any remaining export issues can be pinpointed faster.
+- Fixed the UI hang watchdog counting system sleep and Modern Standby time as a UI freeze when waking from idle.
+
+# 1.1.4
+
+<!-- highlights
+- Faster startup and smoother Windows UI
+- More reliable global shortcuts, auto-launch, and shutdown handling
+-->
+
+- Updated the desktop UI engine for faster startup, smoother editor preview scrubbing, and improved layout responsiveness.
+- Moved global shortcuts, Launch at Windows login (MSIX StartupTask), and Windows shutdown/update exit handling onto the native desktop host layer for better reliability.
+- Fixed a background project-save concurrency issue and removed a duplicate device scan during startup.
+- Fixed a false-positive UI hang report that could fire during slow cold startups.
+
 # 1.1.3
 
 <!-- highlights
